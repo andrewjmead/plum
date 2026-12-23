@@ -54,6 +54,36 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
         return parts
     }
 
+    /// Standard `NSMenuItem.keyEquivalent` string so macOS renders the shortcut cleanly on the far right.
+    public var menuKeyEquivalent: String {
+        switch Int(keyCode) {
+        case kVK_Space: return " "
+        case kVK_Return: return "\r"
+        case kVK_Tab: return "\t"
+        case kVK_Delete: return String(UnicodeScalar(NSBackspaceCharacter)!)
+        case kVK_Escape: return "\u{1B}"
+        case kVK_LeftArrow: return String(UnicodeScalar(NSLeftArrowFunctionKey)!)
+        case kVK_RightArrow: return String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        case kVK_UpArrow: return String(UnicodeScalar(NSUpArrowFunctionKey)!)
+        case kVK_DownArrow: return String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        case kVK_F1: return String(UnicodeScalar(NSF1FunctionKey)!)
+        case kVK_F2: return String(UnicodeScalar(NSF2FunctionKey)!)
+        case kVK_F3: return String(UnicodeScalar(NSF3FunctionKey)!)
+        case kVK_F4: return String(UnicodeScalar(NSF4FunctionKey)!)
+        case kVK_F5: return String(UnicodeScalar(NSF5FunctionKey)!)
+        case kVK_F6: return String(UnicodeScalar(NSF6FunctionKey)!)
+        case kVK_F7: return String(UnicodeScalar(NSF7FunctionKey)!)
+        case kVK_F8: return String(UnicodeScalar(NSF8FunctionKey)!)
+        case kVK_F9: return String(UnicodeScalar(NSF9FunctionKey)!)
+        case kVK_F10: return String(UnicodeScalar(NSF10FunctionKey)!)
+        case kVK_F11: return String(UnicodeScalar(NSF11FunctionKey)!)
+        case kVK_F12: return String(UnicodeScalar(NSF12FunctionKey)!)
+        default:
+            let label = Self.keyLabel(for: keyCode)
+            return label.count == 1 ? label.lowercased() : ""
+        }
+    }
+
     public static func keyLabel(for keyCode: UInt32) -> String {
         switch Int(keyCode) {
         case kVK_Space: return "Space"

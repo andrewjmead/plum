@@ -12,19 +12,16 @@ public final class PipBottomBarModel: ObservableObject {
     @Published public var colors: NoteThemeColors = NotePalette.palette(for: 0).light
     @Published public var isDark: Bool = false
     @Published public var isFloating: Bool = false
-    @Published public var floatingShortcutLabel: String = ""
 
     public var onSelectSlot: ((Int) -> Void)?
-    public var onToggleFloating: (() -> Void)?
-    public var onOpenSettings: (() -> Void)?
-    public var onCloseWindow: (() -> Void)?
+    public var onPresentMoreMenu: (() -> Void)?
 }
 
 /// Native macOS 26 Liquid Glass bottom overlay containing:
-/// - Centered 40pt floating Liquid Glass dot dock (`GlassEffectContainer` + `.glassEffect`)
-///   with an interactive draggable Liquid Glass lens that lifts, expands, and glides across
-///   the 7 dots while scrubbing — switching notes live like iOS/macOS 26 Liquid Glass controls
-/// - Aligned 40x40 bottom-right circular Liquid Glass "..." menu (Float on Top, Settings, Close)
+/// - Centered 40pt floating Liquid Glass dot dock (`GlassEffectContainer` + `.glassEffect(.regular, in: .capsule)`
+///   applied directly around the 7 flat dots so the glass sits behind the dots, never over them)
+/// - Interactive draggable Liquid Glass lens that lifts, expands, and glides across the 7 dots while scrubbing
+/// - Aligned 40x40 bottom-right full-circle clickable Liquid Glass "..." button opening a native macOS `NSMenu`
 public struct PipLiquidGlassBottomBar: View {
     @ObservedObject var model: PipBottomBarModel
 
@@ -74,11 +71,22 @@ public struct PipLiquidGlassBottomBar: View {
     private var modernLiquidGlassLayout: some View {
         GlassEffectContainer(spacing: 14) {
             ZStack {
-                dockView(useNativeGlass: true)
+                dockInteractiveContent
+                    .glassEffect(.regular, in: .capsule)
+                    .overlay {
+                        if isDraggingLens {
+                            Color.clear
+                                .frame(width: 46, height: 38)
+                                .glassEffect(.clear.interactive(), in: .capsule)
+                                .position(x: currentLensCenterX, y: dockHeight / 2)
+                                .allowsHitTesting(false)
+                                .transition(.scale(scale: 0.88).combined(with: .opacity))
+                        }
+                    }
 
                 HStack {
                     Spacer(minLength: 0)
-                    moreMenuControl(useNativeGlass: true)
+                    moreMenuButton(useNativeGlass: true)
                 }
             }
         }
@@ -88,44 +96,44 @@ public struct PipLiquidGlassBottomBar: View {
 
     private var legacyMaterialLayout: some View {
         ZStack {
-            dockView(useNativeGlass: false)
+            dockInteractiveContent
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(model.isDark ? 0.14 : 0.65), lineWidth: 0.75))
+                .overlay {
+                    if isDraggingLens {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.white.opacity(model.isDark ? 0.30 : 0.85), lineWidth: 1)
+                            )
+                            .frame(width: 46, height: 38)
+                            .position(x: currentLensCenterX, y: dockHeight / 2)
+                            .allowsHitTesting(false)
+                    }
+                }
 
             HStack {
                 Spacer(minLength: 0)
-                moreMenuControl(useNativeGlass: false)
+                moreMenuButton(useNativeGlass: false)
             }
         }
     }
 
-    // MARK: - 7-Dot Interactive Dock + Draggable Liquid Glass Lens
+    // MARK: - 7-Dot Interactive Dock Content (Rendered ON TOP of Liquid Glass)
 
-    @ViewBuilder
-    private func dockView(useNativeGlass: Bool) -> some View {
-        let lensX = currentLensCenterX
-
+    private var dockInteractiveContent: some View {
         ZStack(alignment: .leading) {
-            // 1. Real Liquid Glass outer dock capsule
-            if #available(macOS 26.0, *), useNativeGlass {
-                Color.clear
-                    .frame(width: dockWidth, height: dockHeight)
-                    .glassEffect(.regular, in: .capsule)
-            } else {
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().strokeBorder(.white.opacity(model.isDark ? 0.14 : 0.65), lineWidth: 0.75))
-                    .frame(width: dockWidth, height: dockHeight)
-            }
-
-            // 2. Resting selection pill inside the glass dock (fades out as the clear glass lens lifts)
+            // Subtle resting selection pill inside the glass dock (fades out while the clear lens lifts)
             if !isDraggingLens {
                 Capsule()
-                    .fill(model.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.52))
+                    .fill(model.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.56))
                     .frame(width: segmentWidth, height: segmentHeight)
-                    .position(x: lensX, y: dockHeight / 2)
+                    .position(x: currentLensCenterX, y: dockHeight / 2)
                     .allowsHitTesting(false)
             }
 
-            // 3. Seven flat dot targets
+            // Seven flat colored dot indicators
             HStack(spacing: 0) {
                 ForEach(0..<NotePalette.slotCount, id: \.self) { idx in
                     dotSegmentView(for: idx)
@@ -138,14 +146,6 @@ public struct PipLiquidGlassBottomBar: View {
                 }
             }
             .padding(dockPadding)
-
-            // 4. Lifted interactive clear Liquid Glass lens while scrubbing across dots (unclipped!)
-            if isDraggingLens {
-                draggableGlassLens(width: 46, height: 38, useNativeGlass: useNativeGlass)
-                    .position(x: lensX, y: dockHeight / 2)
-                    .allowsHitTesting(false)
-                    .transition(.scale(scale: 0.86).combined(with: .opacity))
-            }
         }
         .frame(width: dockWidth, height: dockHeight)
         .contentShape(Capsule())
@@ -153,7 +153,8 @@ public struct PipLiquidGlassBottomBar: View {
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { value in
                     let locationX = value.location.x
-                    if !isDraggingLens {
+                    let movedEnough = abs(value.translation.width) > 3 || abs(value.translation.height) > 3
+                    if movedEnough && !isDraggingLens {
                         withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.76)) {
                             isDraggingLens = true
                         }
@@ -176,23 +177,6 @@ public struct PipLiquidGlassBottomBar: View {
                 }
         )
         .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.80), value: model.activeIndex)
-    }
-
-    @ViewBuilder
-    private func draggableGlassLens(width: CGFloat, height: CGFloat, useNativeGlass: Bool) -> some View {
-        if #available(macOS 26.0, *), useNativeGlass {
-            Color.clear
-                .frame(width: width, height: height)
-                .glassEffect(.clear.interactive(), in: .capsule)
-        } else {
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.white.opacity(model.isDark ? 0.30 : 0.85), lineWidth: 1)
-                )
-                .frame(width: width, height: height)
-        }
     }
 
     @ViewBuilder
@@ -225,42 +209,19 @@ public struct PipLiquidGlassBottomBar: View {
         }
     }
 
-    // MARK: - Bottom-Right Circular Liquid Glass "..." Menu
+    // MARK: - Full-Circle 40x40 Clickable Liquid Glass "..." Button
 
     @ViewBuilder
-    private func moreMenuControl(useNativeGlass: Bool) -> some View {
-        let baseMenu = Menu {
-            Toggle(isOn: Binding(
-                get: { model.isFloating },
-                set: { _ in model.onToggleFloating?() }
-            )) {
-                Label(
-                    model.floatingShortcutLabel.isEmpty
-                        ? "Float on Top"
-                        : "Float on Top (\(model.floatingShortcutLabel))",
-                    systemImage: model.isFloating ? "pin.fill" : "pin"
-                )
-            }
-
-            Button {
-                model.onOpenSettings?()
-            } label: {
-                Label("Settings…", systemImage: "gearshape")
-            }
-
-            Divider()
-
-            Button {
-                model.onCloseWindow?()
-            } label: {
-                Label("Close", systemImage: "xmark")
-            }
+    private func moreMenuButton(useNativeGlass: Bool) -> some View {
+        let button = Button {
+            model.onPresentMoreMenu?()
         } label: {
             ZStack(alignment: .topTrailing) {
+                Color.clear
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(model.colors.glassIconTint.swiftUIColor)
-                    .frame(width: dockHeight, height: dockHeight)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if model.isFloating {
                     Circle()
@@ -273,16 +234,16 @@ public struct PipLiquidGlassBottomBar: View {
             .frame(width: dockHeight, height: dockHeight)
             .contentShape(Circle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .frame(width: dockHeight, height: dockHeight)
+        .contentShape(Circle())
         .help(model.isFloating ? "Pin, Settings, Close (Floating)" : "Pin, Settings, Close")
 
         if #available(macOS 26.0, *), useNativeGlass {
-            baseMenu
+            button
                 .glassEffect(.regular.interactive(), in: .circle)
         } else {
-            baseMenu
+            button
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(model.isDark ? 0.14 : 0.65), lineWidth: 0.75))
         }

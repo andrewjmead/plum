@@ -3,8 +3,8 @@ import Foundation
 import PipCore
 
 /// Manages the menu-bar-only NSStatusItem (no Dock icon).
-/// - Left-click: toggles Pip window (bring to front / send to back)
-/// - Right-click / Control-click: shows quick actions menu
+/// - Left-click (mouseDown): toggles Pip window immediately (bring to front / send to back)
+/// - Right-click / Control-click: shows quick actions menu with standard right-aligned macOS shortcuts
 @MainActor
 public final class MenuBarController: NSObject {
     private let statusItem: NSStatusItem
@@ -32,7 +32,8 @@ public final class MenuBarController: NSObject {
         button.toolTip = "Pip — Click to toggle, right-click for menu"
         button.target = self
         button.action = #selector(handleStatusButtonClick(_:))
-        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        // Fire left-click on mouseDown so macOS does not resign key-window focus before toggling.
+        button.sendAction(on: [.leftMouseDown, .rightMouseUp])
     }
 
     @objc private func handleStatusButtonClick(_ sender: NSStatusBarButton) {
@@ -42,7 +43,7 @@ public final class MenuBarController: NSObject {
         }
 
         let isRightClick = event.type == .rightMouseUp
-            || (event.type == .leftMouseUp && event.modifierFlags.contains(.control))
+            || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
 
         if isRightClick {
             let menu = buildContextMenu()
@@ -57,19 +58,23 @@ public final class MenuBarController: NSObject {
     private func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
 
+        let toggleCombo = preferences.toggleWindowHotkey
         let toggleItem = NSMenuItem(
-            title: "Show / Hide Pip  (\(preferences.toggleWindowHotkey.displayString))",
+            title: "Show / Hide Pip",
             action: #selector(menuToggleWindow),
-            keyEquivalent: ""
+            keyEquivalent: toggleCombo.menuKeyEquivalent
         )
+        toggleItem.keyEquivalentModifierMask = toggleCombo.modifierFlags
         toggleItem.target = self
         menu.addItem(toggleItem)
 
+        let floatCombo = preferences.toggleFloatingHotkey
         let floatItem = NSMenuItem(
-            title: "Float on Top  (\(preferences.toggleFloatingHotkey.displayString))",
+            title: "Float on Top",
             action: #selector(menuToggleFloating),
-            keyEquivalent: ""
+            keyEquivalent: floatCombo.menuKeyEquivalent
         )
+        floatItem.keyEquivalentModifierMask = floatCombo.modifierFlags
         floatItem.target = self
         floatItem.state = preferences.isFloating ? .on : .off
         menu.addItem(floatItem)
@@ -94,10 +99,12 @@ public final class MenuBarController: NSObject {
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        settingsItem.keyEquivalentModifierMask = [.command]
         settingsItem.target = self
         menu.addItem(settingsItem)
 
         let quitItem = NSMenuItem(title: "Quit Pip", action: #selector(menuQuit), keyEquivalent: "q")
+        quitItem.keyEquivalentModifierMask = [.command]
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -110,7 +117,6 @@ public final class MenuBarController: NSObject {
     @objc private func menuOpenSettings() { onOpenSettings?() }
     @objc private func menuQuit() { onQuit?() }
 
-    /// Crisp minimalist template icon depicting a rounded card with 3 top pips.
     private static func makeMenuBarIcon() -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
@@ -120,13 +126,11 @@ public final class MenuBarController: NSObject {
             NSColor.labelColor.setStroke()
             path.stroke()
 
-            // Top bar fill
             let barRect = NSRect(x: cardRect.minX + 0.6, y: cardRect.maxY - 4.2, width: cardRect.width - 1.2, height: 3.6)
             let barPath = NSBezierPath(roundedRect: barRect, xRadius: 1.5, yRadius: 1.5)
             NSColor.labelColor.setFill()
             barPath.fill()
 
-            // Three subtle text lines inside
             let line1 = NSRect(x: cardRect.minX + 2.8, y: cardRect.minY + 5.6, width: cardRect.width - 5.6, height: 1.2)
             let line2 = NSRect(x: cardRect.minX + 2.8, y: cardRect.minY + 2.9, width: cardRect.width - 8.2, height: 1.2)
             NSBezierPath(roundedRect: line1, xRadius: 0.6, yRadius: 0.6).fill()

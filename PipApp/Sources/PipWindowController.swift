@@ -134,6 +134,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private var cancellables: Set<AnyCancellable> = []
     private var appearanceObservation: NSKeyValueObservation?
     private weak var previousFrontmostApp: NSRunningApplication?
+    private var lastAppResignedAt: Date = .distantPast
 
     public init(
         repository: NoteRepository,
@@ -193,14 +194,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bottomBarModel.onSelectSlot = { [weak self] idx in
             self?.selectNote(at: idx, focusEditor: true)
         }
-        bottomBarModel.onToggleFloating = { [weak self] in
-            self?.toggleFloating()
-        }
-        bottomBarModel.onOpenSettings = { [weak self] in
-            self?.onOpenSettings()
-        }
-        bottomBarModel.onCloseWindow = { [weak self] in
-            self?.sendToBack()
+        bottomBarModel.onPresentMoreMenu = { [weak self] in
+            self?.presentMoreMenu()
         }
 
         bottomBarHostingView.translatesAutoresizingMaskIntoConstraints = false
@@ -352,13 +347,20 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
                 self.refreshChrome()
             }
         }
+
+        NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+            .sink { [weak self] _ in
+                self?.lastAppResignedAt = Date()
+            }
+            .store(in: &cancellables)
     }
 
     // MARK: - Window Show / Hide (Bring to Front / Send to Back)
 
     public var isWindowVisibleAndFrontmost: Bool {
         guard let window else { return false }
-        return window.isVisible && NSApp.isActive && window.isKeyWindow
+        let recentlyActive = Date().timeIntervalSince(lastAppResignedAt) < 0.25
+        return window.isVisible && (NSApp.isActive || recentlyActive)
     }
 
     public func toggleFrontAndBack() {
@@ -385,11 +387,76 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     public func sendToBack() {
         guard let window else { return }
+        lastAppResignedAt = .distantPast
         saveWindowFrame()
         window.orderOut(nil)
         if let prev = previousFrontmostApp, !prev.isTerminated {
             prev.activate(options: [])
         }
+    }
+
+    // MARK: - Bottom-Right Native "..." Menu
+
+    private func presentMoreMenu() {
+        let menu = NSMenu(title: "Pip Actions")
+
+        let floatCombo = preferences.toggleFloatingHotkey
+        let floatItem = NSMenuItem(
+            title: "Float on Top",
+            action: #selector(menuActionToggleFloating),
+            keyEquivalent: floatCombo.menuKeyEquivalent
+        )
+        floatItem.keyEquivalentModifierMask = floatCombo.modifierFlags
+        floatItem.target = self
+        floatItem.state = preferences.isFloating ? .on : .off
+        floatItem.image = NSImage(
+            systemSymbolName: preferences.isFloating ? "pin.fill" : "pin",
+            accessibilityDescription: "Float on Top"
+        )
+        menu.addItem(floatItem)
+
+        let settingsItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(menuActionOpenSettings),
+            keyEquivalent: ","
+        )
+        settingsItem.keyEquivalentModifierMask = [.command]
+        settingsItem.target = self
+        settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
+        menu.addItem(settingsItem)
+
+        menu.addItem(.separator())
+
+        let closeItem = NSMenuItem(
+            title: "Close",
+            action: #selector(menuActionCloseWindow),
+            keyEquivalent: "w"
+        )
+        closeItem.keyEquivalentModifierMask = [.command]
+        closeItem.target = self
+        closeItem.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")
+        menu.addItem(closeItem)
+
+        // Position neatly right above the bottom-right 40x40 circular "..." glass button.
+        let buttonDiameter: CGFloat = 40
+        let edgeInset: CGFloat = 14
+        let anchorPoint = NSPoint(
+            x: rootContainer.bounds.width - edgeInset - buttonDiameter,
+            y: edgeInset + buttonDiameter + 6
+        )
+        menu.popUp(positioning: nil, at: anchorPoint, in: rootContainer)
+    }
+
+    @objc private func menuActionToggleFloating() {
+        toggleFloating()
+    }
+
+    @objc private func menuActionOpenSettings() {
+        onOpenSettings()
+    }
+
+    @objc private func menuActionCloseWindow() {
+        sendToBack()
     }
 
     // MARK: - Floating Toggle
@@ -495,7 +562,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bottomBarModel.colors = colors
         bottomBarModel.isDark = isDark
         bottomBarModel.isFloating = preferences.isFloating
-        bottomBarModel.floatingShortcutLabel = preferences.toggleFloatingHotkey.displayString
     }
 
     // MARK: - NSWindowDelegate
