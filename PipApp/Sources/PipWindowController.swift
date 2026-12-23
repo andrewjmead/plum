@@ -3,15 +3,77 @@ import Combine
 import Foundation
 import PipCore
 
-/// Invisible top drag strip allowing effortless window repositioning even with no visible titlebar.
+/// Top drag strip — the sole region used to move the standalone Pip window so dragging
+/// near the bottom dock or editor text never accidentally moves the window.
 private final class WindowDragStripView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+
     override func mouseDown(with event: NSEvent) {
         window?.performDrag(with: event)
     }
 }
 
-/// Standalone moveable & resizable Liquid Glass panel relying on macOS system window chrome
-/// (native Tahoe/Sequoia corner radius, shadow, and resize handles) with no Dock icon and no header bar.
+/// Soft vertical gradient overlay used at the top and bottom edges of the scrolling note
+/// so content fades gently under the top drag margin and behind the floating Liquid Glass dock.
+public final class PipScrollFadeView: NSView {
+    public enum Edge {
+        case top
+        case bottom
+    }
+
+    private let edge: Edge
+    private let gradientLayer = CAGradientLayer()
+
+    public init(edge: Edge) {
+        self.edge = edge
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.addSublayer(gradientLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    public override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradientLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    public func applyColor(_ baseColor: NSColor, isDark: Bool) {
+        let solid = baseColor.withAlphaComponent(isDark ? 0.90 : 0.92).cgColor
+        let mid = baseColor.withAlphaComponent(isDark ? 0.72 : 0.78).cgColor
+        let clear = baseColor.withAlphaComponent(0.0).cgColor
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        switch edge {
+        case .top:
+            gradientLayer.colors = [clear, solid]
+            gradientLayer.locations = [0.0, 0.72]
+            gradientLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+            gradientLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        case .bottom:
+            gradientLayer.colors = [solid, mid, clear]
+            gradientLayer.locations = [0.0, 0.38, 1.0]
+            gradientLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+            gradientLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        }
+        CATransaction.commit()
+    }
+}
+
+/// Standalone moveable & resizable panel relying on macOS system window chrome
+/// (native Tahoe/Sequoia corner radius, shadow, and resize handles) with no Dock icon.
+/// Window dragging is strictly restricted to the top drag strip (`isMovableByWindowBackground = false`).
 public final class PipPanel: NSPanel {
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { true }
@@ -29,7 +91,7 @@ public final class PipPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = false
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         minSize = NSSize(width: 340, height: 280)
@@ -42,10 +104,11 @@ public final class PipPanel: NSPanel {
 }
 
 /// Manages the standalone Pip window with:
-/// - Full-bleed translucent tinted Liquid Glass canvas (relying on native macOS window corner radius)
+/// - Native macOS behind-window vibrancy + translucent active-note wash (letting macOS own window corner radii)
+/// - Top drag strip (28pt) as the sole window-move handle
 /// - 7 pre-warmed `PipTextView` editors for sub-millisecond note switching
 /// - Soft top & bottom scroll fades
-/// - Centered 40pt floating glass dot dock + aligned 40x40 bottom-right "..." menu (Pin, Settings, Close)
+/// - Native macOS 26 Liquid Glass bottom dock (with interactive draggable selection lens) + circular "..." menu
 @MainActor
 public final class PipWindowController: NSWindowController, NSWindowDelegate, PipTextViewCommandDelegate {
     private let repository: NoteRepository
@@ -59,8 +122,11 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private let topFadeView = PipScrollFadeView(edge: .top)
     private let bottomFadeView = PipScrollFadeView(edge: .bottom)
     private let topDragStrip = WindowDragStripView()
-    private let dotDockView = PipDotDockView()
-    private let moreMenuButton = PipMoreMenuButton()
+
+    private let bottomBarModel = PipBottomBarModel()
+    private lazy var bottomBarHostingView = PipBottomBarHostingView(
+        rootView: PipLiquidGlassBottomBar(model: bottomBarModel)
+    )
 
     private var scrollViews: [NSScrollView] = []
     private var textViews: [PipTextView] = []
@@ -109,13 +175,11 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         rootContainer.wantsLayer = true
         rootContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        // Full-bleed behind-window macOS blur backdrop (lets native macOS window rounding clip cleanly)
         visualEffectBackdrop.material = .hudWindow
         visualEffectBackdrop.blendingMode = .behindWindow
         visualEffectBackdrop.state = .active
         visualEffectBackdrop.translatesAutoresizingMaskIntoConstraints = false
 
-        // Translucent active-note pastel tint wash over the glass blur
         tintWashView.wantsLayer = true
         tintWashView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -126,21 +190,22 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bottomFadeView.translatesAutoresizingMaskIntoConstraints = false
         topDragStrip.translatesAutoresizingMaskIntoConstraints = false
 
-        dotDockView.translatesAutoresizingMaskIntoConstraints = false
-        dotDockView.onSelectSlot = { [weak self] idx in
+        bottomBarModel.onSelectSlot = { [weak self] idx in
             self?.selectNote(at: idx, focusEditor: true)
         }
-
-        moreMenuButton.translatesAutoresizingMaskIntoConstraints = false
-        moreMenuButton.onToggleFloating = { [weak self] in
+        bottomBarModel.onToggleFloating = { [weak self] in
             self?.toggleFloating()
         }
-        moreMenuButton.onOpenSettings = { [weak self] in
+        bottomBarModel.onOpenSettings = { [weak self] in
             self?.onOpenSettings()
         }
-        moreMenuButton.onCloseWindow = { [weak self] in
+        bottomBarModel.onCloseWindow = { [weak self] in
             self?.sendToBack()
         }
+
+        bottomBarHostingView.translatesAutoresizingMaskIntoConstraints = false
+        bottomBarHostingView.wantsLayer = true
+        bottomBarHostingView.layer?.backgroundColor = NSColor.clear.cgColor
 
         rootContainer.addSubview(visualEffectBackdrop)
         rootContainer.addSubview(tintWashView)
@@ -148,8 +213,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         rootContainer.addSubview(topFadeView)
         rootContainer.addSubview(bottomFadeView)
         rootContainer.addSubview(topDragStrip)
-        rootContainer.addSubview(dotDockView)
-        rootContainer.addSubview(moreMenuButton)
+        rootContainer.addSubview(bottomBarHostingView)
 
         panel.contentView = rootContainer
 
@@ -174,21 +238,21 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             topFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
             topFadeView.heightAnchor.constraint(equalToConstant: 28),
 
+            // Top 28pt drag handle — the only region that moves the window.
             topDragStrip.topAnchor.constraint(equalTo: rootContainer.topAnchor),
             topDragStrip.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
             topDragStrip.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
-            topDragStrip.heightAnchor.constraint(equalToConstant: 24),
+            topDragStrip.heightAnchor.constraint(equalToConstant: 28),
 
             bottomFadeView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
             bottomFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
             bottomFadeView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
             bottomFadeView.heightAnchor.constraint(equalToConstant: 104),
 
-            dotDockView.centerXAnchor.constraint(equalTo: rootContainer.centerXAnchor),
-            dotDockView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor, constant: -14),
-
-            moreMenuButton.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor, constant: -14),
-            moreMenuButton.centerYAnchor.constraint(equalTo: dotDockView.centerYAnchor)
+            bottomBarHostingView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            bottomBarHostingView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            bottomBarHostingView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
+            bottomBarHostingView.heightAnchor.constraint(equalToConstant: 72)
         ])
 
         // Pre-warm all 7 note editors once at launch for zero-latency switching.
@@ -377,7 +441,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         return textViews[idx]
     }
 
-    /// Exposes the root view so headless snapshot tools can render an exact preview.
     public var snapshotContentView: NSView {
         rootContainer
     }
@@ -426,13 +489,12 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         topFadeView.applyColor(colors.canvasBackground.nsColor, isDark: isDark)
         bottomFadeView.applyColor(colors.canvasBackground.nsColor, isDark: isDark)
 
-        dotDockView.update(activeIndex: idx, notes: repository.notes, colors: colors, isDark: isDark)
-        moreMenuButton.update(
-            colors: colors,
-            isDark: isDark,
-            isFloating: preferences.isFloating,
-            floatingShortcutLabel: preferences.toggleFloatingHotkey.displayString
-        )
+        bottomBarModel.activeIndex = idx
+        bottomBarModel.notes = repository.notes
+        bottomBarModel.colors = colors
+        bottomBarModel.isDark = isDark
+        bottomBarModel.isFloating = preferences.isFloating
+        bottomBarModel.floatingShortcutLabel = preferences.toggleFloatingHotkey.displayString
     }
 
     // MARK: - NSWindowDelegate
