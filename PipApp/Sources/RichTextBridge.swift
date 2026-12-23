@@ -3,7 +3,7 @@ import Foundation
 import PipCore
 import SwiftUI
 
-extension RGBColor {
+extension PipColor {
     public var nsColor: NSColor {
         NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
     }
