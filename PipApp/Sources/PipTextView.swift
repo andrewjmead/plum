@@ -648,6 +648,19 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         didChangeText()
     }
 
+    /// Copies the whole note to the clipboard, as Select All then Copy would, and leaves the
+    /// selection where it is.
+    public func copyNote() {
+        guard let storage = textStorage, storage.length > 0 else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(storage.string, forType: .string)
+        let wholeNote = NSRange(location: 0, length: storage.length)
+        if let rtf = storage.rtf(from: wholeNote, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
+            pasteboard.setData(rtf, forType: .rtf)
+        }
+    }
+
     /// Deletes everything in the note as one undoable edit.
     public func clearNote() {
         guard let storage = textStorage, storage.length > 0 else { return }
@@ -841,6 +854,8 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
                 pasteAsPlainText(nil)
             case .firstEmptyNote:
                 commandDelegate?.pipTextViewDidRequestSelectFirstEmptySlot(self)
+            case .copyNote:
+                copyNote()
             case .clearNote:
                 clearNote()
             default:

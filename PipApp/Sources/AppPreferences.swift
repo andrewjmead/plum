@@ -185,6 +185,7 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
     case selectNote6
     case selectNote7
     case firstEmptyNote
+    case copyNote
     case clearNote
 
     public var id: String { rawValue }
@@ -208,8 +209,9 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
         case .selectNote5: return "Note 5 (Indigo)"
         case .selectNote6: return "Note 6 (Sky)"
         case .selectNote7: return "Note 7 (Sage)"
-        case .firstEmptyNote: return "Go to First Empty Note"
-        case .clearNote: return "Clear Current Note"
+        case .firstEmptyNote: return "Next Empty Note"
+        case .copyNote: return "Copy Text"
+        case .clearNote: return "Clear Text"
         }
     }
 
@@ -251,6 +253,8 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
             return KeyCombo(keyCode: UInt32(kVK_ANSI_7), carbonModifiers: UInt32(cmdKey))
         case .firstEmptyNote:
             return KeyCombo(keyCode: UInt32(kVK_ANSI_N), carbonModifiers: UInt32(cmdKey))
+        case .copyNote:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_C), carbonModifiers: UInt32(cmdKey | shiftKey))
         case .clearNote:
             return KeyCombo(keyCode: UInt32(kVK_ANSI_N), carbonModifiers: UInt32(cmdKey | shiftKey))
         }
@@ -269,7 +273,7 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
     ]
 
     public static let noteManagementActions: [EditorShortcutAction] = [
-        .firstEmptyNote, .clearNote
+        .firstEmptyNote, .copyNote, .clearNote
     ]
 
     public var noteSlotIndex: Int? {

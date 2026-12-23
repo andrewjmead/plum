@@ -720,6 +720,19 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     private func presentMoreMenu() {
         let menu = NSMenu(title: "Pip Actions")
+        // Copy and Clear have nothing to act on in an empty note, so each item's state is set here.
+        menu.autoenablesItems = false
+
+        let noteHasText = activeTextView()?.isBlank == false
+        menu.addItem(noteMenuItem(for: .firstEmptyNote, symbol: "plus", action: #selector(menuActionFirstEmptyNote)))
+        let copyItem = noteMenuItem(for: .copyNote, symbol: "doc.on.doc", action: #selector(menuActionCopyNote))
+        copyItem.isEnabled = noteHasText
+        menu.addItem(copyItem)
+        let clearItem = noteMenuItem(for: .clearNote, symbol: "eraser", action: #selector(menuActionClearNote))
+        clearItem.isEnabled = noteHasText
+        menu.addItem(clearItem)
+
+        menu.addItem(.separator())
 
         let floatCombo = preferences.toggleFloatingHotkey
         let floatItem = NSMenuItem(
@@ -777,6 +790,30 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             y: min(rootContainer.bounds.height - edgeInset, buttonTopY + gapAboveButton + menuHeight)
         )
         menu.popUp(positioning: nil, at: anchorPoint, in: rootContainer)
+    }
+
+    /// A "..." menu item for a note action, titled and keyed as the action is in Settings.
+    private func noteMenuItem(for shortcut: EditorShortcutAction, symbol: String, action: Selector) -> NSMenuItem {
+        let combo = preferences.combo(for: shortcut)
+        let item = NSMenuItem(title: shortcut.displayName, action: action, keyEquivalent: combo.menuKeyEquivalent)
+        item.keyEquivalentModifierMask = combo.modifierFlags
+        item.target = self
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: shortcut.displayName)
+        return item
+    }
+
+    @objc private func menuActionFirstEmptyNote() {
+        selectFirstEmptyNote()
+    }
+
+    @objc private func menuActionCopyNote() {
+        activeTextView()?.copyNote()
+    }
+
+    @objc private func menuActionClearNote() {
+        // The editor has to hold the keyboard for the clear to be on its undo stack.
+        focusActiveEditor()
+        activeTextView()?.clearNote()
     }
 
     @objc private func menuActionToggleFloating() {
