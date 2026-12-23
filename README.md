@@ -8,10 +8,11 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 - **Two Global Keyboard Shortcuts (Customizable in Settings):**
   - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Pip to the front on your active Space, or hides it and returns focus straight back to your previous app.
   - **Float / Unfloat (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — instantly pins or unpins Pip above all other windows.
-- **Clean, Footer-Free UI:**
-  - Rich darker accent-colored header bar with 7 centered dot tabs (empty ring, colored filled dot for notes with content, crisp haloed dot for the active note).
-  - No footer clutter and no awkward left-side close button — just your notes, plus subtle Pin and Settings buttons on the right.
-  - Full Light & Dark Mode support across all 7 curated color palettes.
+- **Liquid Glass, Chromeless UI:**
+  - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
+  - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
+  - Aligned 40×40 circular bottom-right `…` glass button housing **Float on Top**, **Settings…**, and **Close** in a native macOS menu.
+  - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
 - **Rich Text Tinted to Each Note:** `⌘B` bold and `⌘⇧H` headings automatically tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. Includes smart paste and optional auto-bullet lists (`- ` / `* ` → `• `).
 - **Ready for Your Future iOS App:** All data models, color palettes, semantic rich-text storage, atomic local persistence, and Apple `CKSyncEngine` CloudKit sync live in the shared cross-platform Swift Package `Packages/PipCore` (macOS 14+ & iOS 17+).

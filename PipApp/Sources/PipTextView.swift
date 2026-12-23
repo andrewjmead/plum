@@ -74,7 +74,7 @@ public final class PipTextView: NSTextView {
         autoresizingMask = [.width]
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         minSize = NSSize(width: 0, height: 0)
-        textContainerInset = NSSize(width: 28, height: 28)
+        textContainerInset = NSSize(width: 24, height: 28)
         drawsBackground = false
         backgroundColor = .clear
     }

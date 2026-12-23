@@ -96,9 +96,10 @@ public final class PipGlassSurface: NSView {
 
     private func installVisualEffectFallback() {
         let effectView = NSVisualEffectView()
-        effectView.material = .popover
+        effectView.material = .hudWindow
         effectView.blendingMode = .withinWindow
         effectView.state = .active
+        effectView.alphaValue = 0.55
         effectView.translatesAutoresizingMaskIntoConstraints = false
         clipHost.addSubview(effectView)
         NSLayoutConstraint.activate([
@@ -118,7 +119,7 @@ public final class PipGlassSurface: NSView {
         if #available(macOS 26.0, *), let glass = glassBackingView as? NSGlassEffectView {
             glass.tintColor = isDark
                 ? colors.canvasBackground.nsColor.withAlphaComponent(0.28)
-                : NSColor.white.withAlphaComponent(0.45)
+                : colors.canvasBackground.nsColor.blended(withFraction: 0.65, of: .white)?.withAlphaComponent(0.42)
         }
         #endif
 
@@ -190,11 +191,13 @@ private final class GlassRimOverlayView: NSView {
         let outerRect = bounds.insetBy(dx: 0.25, dy: 0.25)
         let outerPath = CGPath(roundedRect: outerRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-        // Frosted glass tint fill
+        // Note-harmonized frosted glass tint fill
         if isDark {
-            ctx.setFillColor(NSColor(white: 1.0, alpha: 0.09).cgColor)
+            let darkGlass = colors.canvasBackground.nsColor.blended(withFraction: 0.16, of: .white) ?? NSColor(white: 1, alpha: 0.12)
+            ctx.setFillColor(darkGlass.withAlphaComponent(0.72).cgColor)
         } else {
-            ctx.setFillColor(NSColor(white: 1.0, alpha: 0.56).cgColor)
+            let lightGlass = colors.canvasBackground.nsColor.blended(withFraction: 0.58, of: .white) ?? NSColor.white
+            ctx.setFillColor(lightGlass.withAlphaComponent(0.76).cgColor)
         }
         ctx.addPath(outerPath)
         ctx.fillPath()
