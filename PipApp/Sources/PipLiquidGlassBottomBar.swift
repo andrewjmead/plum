@@ -48,27 +48,33 @@ public struct PipLiquidGlassBottomBar: View {
     }
 
     public var body: some View {
-        ZStack(alignment: .bottom) {
-            if #available(macOS 26.0, *) {
-                modernLiquidGlassLayout
-            } else {
-                legacyMaterialLayout
+        GeometryReader { proxy in
+            // The dock sits in the middle of the window until the "..." button would close
+            // in on it, then moves left to keep its distance.
+            let dockOffset = PipBottomBarMetrics.dockOffset(inWindowOfWidth: proxy.size.width)
+            ZStack(alignment: .bottom) {
+                if #available(macOS 26.0, *) {
+                    modernLiquidGlassLayout(dockOffset: dockOffset)
+                } else {
+                    legacyMaterialLayout(dockOffset: dockOffset)
+                }
             }
+            .padding(.bottom, PipBottomBarMetrics.edgeInset)
+            .padding(.horizontal, PipBottomBarMetrics.edgeInset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
-        .padding(.bottom, 14)
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .preferredColorScheme(model.appearanceMode.colorScheme)
     }
 
     // MARK: - Native macOS 26 Liquid Glass
 
     @available(macOS 26.0, *)
-    private var modernLiquidGlassLayout: some View {
+    private func modernLiquidGlassLayout(dockOffset: CGFloat) -> some View {
         GlassEffectContainer(spacing: 14) {
             ZStack {
                 dockInteractiveContent
                     .glassEffect(.regular, in: .capsule)
+                    .offset(x: dockOffset)
 
                 HStack {
                     Spacer(minLength: 0)
@@ -80,11 +86,12 @@ public struct PipLiquidGlassBottomBar: View {
 
     // MARK: - macOS 14–15 Material Fallback
 
-    private var legacyMaterialLayout: some View {
+    private func legacyMaterialLayout(dockOffset: CGFloat) -> some View {
         ZStack {
             dockInteractiveContent
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(model.isDark ? 0.14 : 0.65), lineWidth: 0.75))
+                .offset(x: dockOffset)
 
             HStack {
                 Spacer(minLength: 0)
@@ -296,9 +303,23 @@ public enum PipBottomBarMetrics {
     /// The bar's distance from the window's bottom and side edges.
     public static let edgeInset: CGFloat = 14
 
-    /// The narrowest window in which the "..." button is as far from the centered dock as it
-    /// is from the window's edge. Any narrower and the button closes in on the dock.
-    public static let minimumWindowWidth = dockWidth + 2 * (edgeInset + dockHeight + edgeInset)
+    /// The least space kept between the dock and the "..." button.
+    public static let dockToButtonGap: CGFloat = edgeInset
+
+    /// The narrowest window in which the dock can sit in the middle and still keep its gap
+    /// from the "..." button.
+    public static let centeredDockMinimumWidth = dockWidth + 2 * (dockToButtonGap + dockHeight + edgeInset)
+
+    /// The narrowest window: the dock has moved left until it is as far from the window's
+    /// left edge as the "..." button is from the right one.
+    public static let minimumWindowWidth = edgeInset + dockWidth + dockToButtonGap + dockHeight + edgeInset
+
+    /// How far the dock sits from the middle of a window this wide: zero while there is room
+    /// to center it, negative (leftward) below that, so the "..." button never comes closer
+    /// than `dockToButtonGap`.
+    public static func dockOffset(inWindowOfWidth width: CGFloat) -> CGFloat {
+        min(0, (width - centeredDockMinimumWidth) / 2)
+    }
 }
 
 /// Transparent NSHostingView wrapper that lets clicks outside the dock and "..." circle
@@ -316,7 +337,7 @@ public final class PipBottomBarHostingView: NSHostingView<PipLiquidGlassBottomBa
         let trailingInset = PipBottomBarMetrics.edgeInset
 
         let dockRect = NSRect(
-            x: (bounds.width - dockWidth) / 2.0 - 4,
+            x: (bounds.width - dockWidth) / 2.0 + PipBottomBarMetrics.dockOffset(inWindowOfWidth: bounds.width) - 4,
             y: bottomInset - 4,
             width: dockWidth + 8,
             height: dockHeight + 8

@@ -394,8 +394,12 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bottomBarModel.onPresentMoreMenu = { [weak self] in
             self?.presentMoreMenu()
         }
+        // A swipe wraps around at either end, as the next and previous shortcuts do.
         noteSwipe.onSwipe = { [weak self] direction in
-            self?.selectAdjacentNote(direction == .next ? 1 : -1)
+            switch direction {
+            case .next: self?.selectNextNote()
+            case .previous: self?.selectPreviousNote()
+            }
         }
         panel.takesScrollEvent = { [noteSwipe] event in
             noteSwipe.takes(event)
@@ -905,14 +909,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         shake.duration = 0.32
         window.animations = ["frameOrigin": shake]
         window.animator().setFrameOrigin(frame.origin)
-    }
-
-    /// Moves `offset` notes along the dock and stops at either end, where the keyboard's
-    /// next and previous wrap around: a swipe past the last note has nowhere to go.
-    private func selectAdjacentNote(_ offset: Int) {
-        let target = preferences.selectedNoteIndex + offset
-        guard (0..<NotePalette.slotCount).contains(target) else { return }
-        selectNote(at: target, focusEditor: true)
     }
 
     public func selectNextNote() {
