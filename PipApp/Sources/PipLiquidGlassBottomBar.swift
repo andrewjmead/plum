@@ -12,7 +12,6 @@ public final class PipBottomBarModel: ObservableObject {
     @Published public var colors: NoteThemeColors = NotePalette.palette(for: 0).light
     @Published public var isDark: Bool = false
     @Published public var appearanceMode: AppearanceMode = .system
-    @Published public var isFloating: Bool = false
 
     public var onSelectSlot: ((Int) -> Void)?
     public var onPresentMoreMenu: (() -> Void)?
@@ -33,7 +32,6 @@ public struct PipLiquidGlassBottomBar: View {
     private let dockHeight: CGFloat = 40
     private let dotDiameter: CGFloat = 11
 
-    @State private var dragCenterX: CGFloat? = nil
     @State private var isDraggingPill: Bool = false
     @State private var hoveredIndex: Int? = nil
 
@@ -43,15 +41,6 @@ public struct PipLiquidGlassBottomBar: View {
 
     private func centerX(for index: Int) -> CGFloat {
         dockPadding + (CGFloat(index) + 0.5) * segmentWidth
-    }
-
-    private var currentPillCenterX: CGFloat {
-        if let dragX = dragCenterX {
-            let minX = centerX(for: 0)
-            let maxX = centerX(for: NotePalette.slotCount - 1)
-            return min(max(dragX, minX), maxX)
-        }
-        return centerX(for: model.activeIndex)
     }
 
     private var activeDotColor: Color {
@@ -117,26 +106,14 @@ public struct PipLiquidGlassBottomBar: View {
             : (isDraggingPill ? 0.72 : 0.52)
 
         return ZStack(alignment: .leading) {
-            // Single persistent selection pill sitting BEHIND the 7 dots — never inserted/removed,
-            // so it smoothly glides with drag and settles cleanly right onto the released slot.
-            Capsule(style: .circular)
-                .fill(activeDotColor.opacity(fillOpacity))
-                .overlay(
-                    Capsule(style: .circular)
-                        .strokeBorder(activeDotColor.opacity(borderOpacity), lineWidth: 1.25)
-                )
-                .shadow(
-                    color: activeDotColor.opacity(isDraggingPill ? 0.28 : 0.12),
-                    radius: isDraggingPill ? 5 : 2,
-                    y: isDraggingPill ? 1.5 : 0.5
-                )
+            // Single persistent selection pill sitting BEHIND the 7 dots — never inserted/removed.
+            // It always rests on a dot: while scrubbing it snaps to the dot nearest the pointer,
+            // quickly enough to keep up with a fast drag.
+            selectionPill(fillOpacity: fillOpacity, borderOpacity: borderOpacity)
                 .frame(width: pillWidth, height: pillHeight)
-                .position(x: currentPillCenterX, y: dockHeight / 2)
+                .position(x: centerX(for: model.activeIndex), y: dockHeight / 2)
                 .allowsHitTesting(false)
-                // While scrubbing, the pill and its tint follow the pointer with no animation:
-                // a spring restarted at every slot crossing leaves both trailing behind it.
-                // Keyboard and click switches still glide.
-                .animation(isDraggingPill ? nil : Self.settleSpring, value: model.activeIndex)
+                .animation(isDraggingPill ? Self.snapSpring : Self.settleSpring, value: model.activeIndex)
 
             // Seven flat colored dot indicators rendered crisp ON TOP of the selection pill
             HStack(spacing: 0) {
@@ -164,9 +141,6 @@ public struct PipLiquidGlassBottomBar: View {
                             isDraggingPill = true
                         }
                     }
-                    if isDraggingPill || movedEnough {
-                        dragCenterX = locationX
-                    }
                     let targetIndex = slotIndex(forLocalX: locationX)
                     if targetIndex != model.activeIndex {
                         model.onSelectSlot?(targetIndex)
@@ -179,7 +153,6 @@ public struct PipLiquidGlassBottomBar: View {
                     }
                     withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.82)) {
                         isDraggingPill = false
-                        dragCenterX = nil
                     }
                 }
         )
@@ -187,6 +160,55 @@ public struct PipLiquidGlassBottomBar: View {
     }
 
     private static let settleSpring = Animation.interactiveSpring(response: 0.24, dampingFraction: 0.82)
+    private static let snapSpring = Animation.interactiveSpring(response: 0.12, dampingFraction: 0.80)
+
+    /// The handle that marks the active note: a lens of Liquid Glass in the note's color on
+    /// macOS 26, a tinted capsule before that.
+    @ViewBuilder
+    private func selectionPill(fillOpacity: Double, borderOpacity: Double) -> some View {
+        if #available(macOS 26.0, *) {
+            // Glass set inside the dock's own glass draws only its tint, so the rim light,
+            // the sheen across the top, and the colored glow that make it read as a bead of
+            // glass are drawn here.
+            let rimLight = Color.white.opacity(model.isDark ? 0.45 : 0.95)
+            let sheen = Color.white.opacity(model.isDark ? 0.16 : 0.42)
+            Color.clear
+                .glassEffect(.regular.tint(activeDotColor.opacity(fillOpacity)), in: .capsule)
+                .overlay(
+                    Capsule(style: .circular)
+                        .fill(LinearGradient(colors: [sheen, .clear], startPoint: .top, endPoint: .center))
+                        .padding(1.5)
+                )
+                .overlay(
+                    Capsule(style: .circular)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [rimLight, activeDotColor.opacity(borderOpacity * 0.6)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
+                )
+                .shadow(
+                    color: activeDotColor.opacity(isDraggingPill ? 0.38 : 0.22),
+                    radius: isDraggingPill ? 5 : 2.5,
+                    y: isDraggingPill ? 1.5 : 0.75
+                )
+        } else {
+            Capsule(style: .circular)
+                .fill(activeDotColor.opacity(fillOpacity))
+                .overlay(
+                    Capsule(style: .circular)
+                        .strokeBorder(activeDotColor.opacity(borderOpacity), lineWidth: 1.25)
+                )
+                .shadow(
+                    color: activeDotColor.opacity(isDraggingPill ? 0.28 : 0.12),
+                    radius: isDraggingPill ? 5 : 2,
+                    y: isDraggingPill ? 1.5 : 0.5
+                )
+        }
+    }
 
     @ViewBuilder
     private func dotSegmentView(for idx: Int) -> some View {
@@ -228,28 +250,16 @@ public struct PipLiquidGlassBottomBar: View {
         let button = Button {
             model.onPresentMoreMenu?()
         } label: {
-            ZStack(alignment: .topTrailing) {
-                Color.clear
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(model.colors.glassIconTint.swiftUIColor)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if model.isFloating {
-                    Circle()
-                        .fill(model.colors.caretColor.swiftUIColor)
-                        .frame(width: 5, height: 5)
-                        .padding(.top, 7)
-                        .padding(.trailing, 7)
-                }
-            }
-            .frame(width: dockHeight, height: dockHeight)
-            .contentShape(Circle())
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(model.colors.glassIconTint.swiftUIColor)
+                .frame(width: dockHeight, height: dockHeight)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .frame(width: dockHeight, height: dockHeight)
         .contentShape(Circle())
-        .help(model.isFloating ? "Pin, Settings, Close (Floating)" : "Pin, Settings, Close")
+        .help("Float Window, Settings, Close")
 
         if #available(macOS 26.0, *), useNativeGlass {
             button
@@ -277,6 +287,20 @@ public struct PipLiquidGlassBottomBar: View {
     }
 }
 
+/// Where the bottom bar's two pieces sit, for the AppKit code around the SwiftUI view.
+public enum PipBottomBarMetrics {
+    /// Seven 34pt segments and 4pt of padding at either end.
+    public static let dockWidth: CGFloat = 246
+    /// Also the diameter of the "..." button.
+    public static let dockHeight: CGFloat = 40
+    /// The bar's distance from the window's bottom and side edges.
+    public static let edgeInset: CGFloat = 14
+
+    /// The narrowest window in which the "..." button is as far from the centered dock as it
+    /// is from the window's edge. Any narrower and the button closes in on the dock.
+    public static let minimumWindowWidth = dockWidth + 2 * (edgeInset + dockHeight + edgeInset)
+}
+
 /// Transparent NSHostingView wrapper that lets clicks outside the dock and "..." circle
 /// pass straight through to the underlying text editor (and never drags the window).
 public final class PipBottomBarHostingView: NSHostingView<PipLiquidGlassBottomBar> {
@@ -286,10 +310,10 @@ public final class PipBottomBarHostingView: NSHostingView<PipLiquidGlassBottomBa
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
 
-        let dockWidth: CGFloat = 246
-        let dockHeight: CGFloat = 40
-        let bottomInset: CGFloat = 14
-        let trailingInset: CGFloat = 14
+        let dockWidth = PipBottomBarMetrics.dockWidth
+        let dockHeight = PipBottomBarMetrics.dockHeight
+        let bottomInset = PipBottomBarMetrics.edgeInset
+        let trailingInset = PipBottomBarMetrics.edgeInset
 
         let dockRect = NSRect(
             x: (bounds.width - dockWidth) / 2.0 - 4,

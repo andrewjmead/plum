@@ -87,7 +87,7 @@ final class PipCoreTests: XCTestCase {
         XCTAssertEqual(loaded[6].version, 3)
     }
 
-    func testBackupKeepsNotesFromBeforeTheSessionsFirstSave() async throws {
+    func testBackupHoldsTheNotesFromBeforeTheLastSave() async throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
@@ -97,16 +97,15 @@ final class PipCoreTests: XCTestCase {
             return notes
         }
 
-        try await LocalNoteStore(baseDirectory: tempDir).saveNotes(notes("last session"))
-
-        let session = LocalNoteStore(baseDirectory: tempDir)
-        try await session.saveNotes(notes("first edit"))
-        try await session.saveNotes(notes("second edit"))
+        let store = LocalNoteStore(baseDirectory: tempDir)
+        try await store.saveNotes(notes("first edit"))
+        try await store.saveNotes(notes("second edit"))
+        try await store.saveNotes(notes("third edit"))
 
         // With notes.json gone, loading falls back to the backup.
         try FileManager.default.removeItem(at: tempDir.appendingPathComponent("notes.json"))
         let recovered = await LocalNoteStore(baseDirectory: tempDir).loadNotes()
-        XCTAssertEqual(recovered[0].document.plainText, "last session")
+        XCTAssertEqual(recovered[0].document.plainText, "second edit")
     }
 
     func testDocumentIsEmptyWhenItHoldsOnlyWhitespace() {

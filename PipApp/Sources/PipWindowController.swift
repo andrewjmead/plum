@@ -5,11 +5,51 @@ import PipCore
 
 /// Top drag strip — the sole region used to move the standalone Pip window so dragging
 /// near the bottom dock or editor text never accidentally moves the window.
-private final class WindowDragStripView: NSView {
+final class WindowDragStripView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         window?.performDrag(with: event)
+    }
+}
+
+/// The window's content view. The drag strips and the bottom bar lie over the editors, and a
+/// text view shows its I-beam wherever its frame reaches, whatever covers it. This view sets
+/// the pointer for those layers; `PipTextView` leaves the pointer alone while one of them is
+/// under it.
+private final class PipRootView: NSView {
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        updatePointer(for: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        updatePointer(for: event)
+    }
+
+    private func updatePointer(for event: NSEvent) {
+        let point = superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        var view = hitTest(point)
+        while let candidate = view, candidate !== self {
+            if candidate is WindowDragStripView {
+                NSCursor.openHand.set()
+                return
+            }
+            if candidate is PipBottomBarHostingView {
+                NSCursor.arrow.set()
+                return
+            }
+            view = candidate.superview
+        }
     }
 }
 
@@ -19,6 +59,12 @@ private final class PipScrollView: NSScrollView {
     /// False while this note fades out behind the incoming one, so a click during
     /// the crossfade cannot land in an editor that is about to be hidden.
     var acceptsMouse = true
+
+    /// With responsive scrolling, the scroll view collects a gesture's events itself once it
+    /// has the first one, and can hold on to the start of the next gesture too. The window
+    /// has to see where every gesture starts to tell a sideways swipe from a scroll
+    /// (`NoteSwipeRecognizer`), so each scroll event goes through the window instead.
+    override class var isCompatibleWithResponsiveScrolling: Bool { false }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         acceptsMouse ? super.hitTest(point) : nil
@@ -131,12 +177,82 @@ private extension CALayer {
     }
 }
 
+/// Reads two-finger sideways trackpad swipes out of the window's scroll events.
+///
+/// A swipe arrives as a scroll gesture. Its first event already shows which way the fingers
+/// set off, and that decides whose gesture it is: sideways, and every event of it is taken
+/// here; otherwise the scroll view under the pointer gets it all, as it would without this.
+/// The gesture has to be claimed at that first event, because a scroll view that receives it
+/// collects the rest of the gesture itself.
+private final class NoteSwipeRecognizer {
+    enum Direction {
+        case next
+        case previous
+    }
+
+    var isEnabled = true
+    var onSwipe: ((Direction) -> Void)?
+
+    private var isTrackingSwipe = false
+    /// How far the fingers have moved in the current swipe, in points.
+    private var travel = CGSize.zero
+    /// One swipe switches one note, however far it travels.
+    private var hasSwitched = false
+    private static let switchDistance: CGFloat = 50
+
+    /// True when the event belongs to a sideways swipe and must not reach a scroll view.
+    func takes(_ event: NSEvent) -> Bool {
+        guard isEnabled else {
+            isTrackingSwipe = false
+            return false
+        }
+
+        if event.phase.contains(.began) {
+            isTrackingSwipe = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+            travel = .zero
+            hasSwitched = false
+        } else if event.phase.contains(.mayBegin) || (event.phase.isEmpty && event.momentumPhase.isEmpty) {
+            // Fingers resting before a new gesture, or a mouse wheel: the swipe is over.
+            isTrackingSwipe = false
+        }
+        guard isTrackingSwipe else { return false }
+
+        // The glide after the fingers lift belongs to the swipe but adds nothing to it.
+        guard event.momentumPhase.isEmpty else { return true }
+
+        // Scroll deltas follow the content. Without natural scrolling that is opposite to
+        // the fingers, and a swipe is read by where the fingers go.
+        let towardFingers: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+        travel.width += event.scrollingDeltaX * towardFingers
+        travel.height += event.scrollingDeltaY * towardFingers
+
+        let isSideways = abs(travel.width) > 2 * abs(travel.height)
+        if !hasSwitched, isSideways, abs(travel.width) >= Self.switchDistance {
+            hasSwitched = true
+            // Fingers moving left pull the next note in from the right, like turning a page.
+            onSwipe?(travel.width < 0 ? .next : .previous)
+        }
+        return true
+    }
+}
+
 /// Standalone moveable & resizable panel relying on macOS system window chrome
 /// (native Tahoe/Sequoia corner radius, shadow, and resize handles) with no Dock icon.
 /// Window dragging is strictly restricted to the top drag strip (`isMovableByWindowBackground = false`).
 public final class PipPanel: NSPanel {
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { true }
+
+    /// Sees every scroll event before the view under the pointer does. Returning true keeps
+    /// the event from that view.
+    var takesScrollEvent: ((NSEvent) -> Bool)?
+
+    public override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, takesScrollEvent?(event) == true {
+            return
+        }
+        super.sendEvent(event)
+    }
 
     public init(contentRect: NSRect) {
         super.init(
@@ -154,7 +270,7 @@ public final class PipPanel: NSPanel {
         isMovableByWindowBackground = false
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
-        minSize = NSSize(width: 340, height: 280)
+        minSize = NSSize(width: PipBottomBarMetrics.minimumWindowWidth, height: 280)
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
         standardWindowButton(.closeButton)?.isHidden = true
@@ -175,7 +291,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private let preferences: AppPreferences
     private let onOpenSettings: () -> Void
 
-    private let rootContainer = NSView()
+    private let rootContainer = PipRootView()
     private let visualEffectBackdrop = NSVisualEffectView()
     private let tintWashView = NSView()
     private let editorDeckContainer = NSView()
@@ -191,6 +307,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     }
     private let topDragStrip = WindowDragStripView()
     private let bottomDragStrip = WindowDragStripView()
+
+    private let noteSwipe = NoteSwipeRecognizer()
 
     private let bottomBarModel = PipBottomBarModel()
     private lazy var bottomBarHostingView = PipBottomBarHostingView(
@@ -217,7 +335,9 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         self.preferences = preferences
         self.onOpenSettings = onOpenSettings
 
-        let initialRect = preferences.savedWindowFrame ?? Self.defaultCenteredFrame()
+        // A frame saved before the minimum width grew can be narrower than the window allows.
+        var initialRect = preferences.savedWindowFrame ?? Self.defaultCenteredFrame()
+        initialRect.size.width = max(initialRect.width, PipBottomBarMetrics.minimumWindowWidth)
         let panel = PipPanel(contentRect: initialRect)
         super.init(window: panel)
 
@@ -273,6 +393,12 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         }
         bottomBarModel.onPresentMoreMenu = { [weak self] in
             self?.presentMoreMenu()
+        }
+        noteSwipe.onSwipe = { [weak self] direction in
+            self?.selectAdjacentNote(direction == .next ? 1 : -1)
+        }
+        panel.takesScrollEvent = { [noteSwipe] event in
+            noteSwipe.takes(event)
         }
 
         bottomBarHostingView.translatesAutoresizingMaskIntoConstraints = false
@@ -363,6 +489,9 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: initialHeight)
             textView.minimumViewportHeight = initialHeight
             textView.smartBulletsEnabled = preferences.smartBullets
+            textView.escapeHidesWindow = preferences.escapeHidesWindow
+            textView.checksSpelling = preferences.checkSpelling
+            textView.checksGrammar = preferences.checkGrammar
             textView.commandDelegate = self
             textView.shortcutResolver = { [weak self] event in
                 self?.preferences.matchingEditorAction(for: event)
@@ -380,6 +509,11 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             scrollView.contentView.drawsBackground = false
             scrollView.automaticallyAdjustsContentInsets = false
             scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+            // The clip view keeps insets of its own. Left automatic, macOS 26 gives it 6pt at
+            // the top and bottom, which lets a note that fits the window scroll by 12pt and
+            // come to rest anywhere in that range.
+            scrollView.contentView.automaticallyAdjustsContentInsets = false
+            scrollView.contentView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
             scrollView.scrollerInsets = NSEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
             scrollView.scrollerStyle = .overlay
             scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -412,7 +546,12 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             .removeDuplicates()
             .sink { [weak self] floating in
                 self?.applyFloatingLevel(floating)
-                self?.refreshChrome(isFloatingOverride: floating)
+            }
+            .store(in: &cancellables)
+
+        preferences.$swipeBetweenNotes
+            .sink { [weak self] enabled in
+                self?.noteSwipe.isEnabled = enabled
             }
             .store(in: &cancellables)
 
@@ -435,6 +574,27 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             .removeDuplicates()
             .sink { [weak self] enabled in
                 self?.textViews.forEach { $0.smartBulletsEnabled = enabled }
+            }
+            .store(in: &cancellables)
+
+        preferences.$checkSpelling
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                self?.textViews.forEach { $0.checksSpelling = enabled }
+            }
+            .store(in: &cancellables)
+
+        preferences.$checkGrammar
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                self?.textViews.forEach { $0.checksGrammar = enabled }
+            }
+            .store(in: &cancellables)
+
+        preferences.$escapeHidesWindow
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                self?.textViews.forEach { $0.escapeHidesWindow = enabled }
             }
             .store(in: &cancellables)
 
@@ -648,7 +808,19 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         let previous = preferences.selectedNoteIndex
         preferences.selectedNoteIndex = clamped
 
-        let shouldCrossfade = preferences.crossfadeNotes && previous != clamped && window?.isVisible == true
+        // A switch that arrives while the last one is still fading is instant, and ends that
+        // fade. Scrubbing quickly across the dock would otherwise stack several half-faded
+        // notes on top of each other and restart their fades at every dot.
+        let now = CACurrentMediaTime()
+        let lastFadeIsRunning = now - lastNoteSwitchTime < Self.crossfadeDuration
+        if previous != clamped {
+            lastNoteSwitchTime = now
+        }
+
+        let shouldCrossfade = preferences.crossfadeNotes
+            && previous != clamped
+            && window?.isVisible == true
+            && !lastFadeIsRunning
         let fadeDuration = shouldCrossfade ? Self.crossfadeDuration : 0
         showEditor(at: clamped, fadeDuration: fadeDuration)
         refreshChrome(fadeDuration: fadeDuration)
@@ -659,6 +831,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     }
 
     private static let crossfadeDuration: CFTimeInterval = 0.15
+    private var lastNoteSwitchTime: CFTimeInterval = 0
 
     /// Shows one note's editor and hides the others, fading between them when `fadeDuration`
     /// is above zero. A fade interrupted by the next switch continues from where it had reached.
@@ -734,6 +907,14 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         window.animator().setFrameOrigin(frame.origin)
     }
 
+    /// Moves `offset` notes along the dock and stops at either end, where the keyboard's
+    /// next and previous wrap around: a swipe past the last note has nowhere to go.
+    private func selectAdjacentNote(_ offset: Int) {
+        let target = preferences.selectedNoteIndex + offset
+        guard (0..<NotePalette.slotCount).contains(target) else { return }
+        selectNote(at: target, focusEditor: true)
+    }
+
     public func selectNextNote() {
         let next = (preferences.selectedNoteIndex + 1) % NotePalette.slotCount
         selectNote(at: next, focusEditor: true)
@@ -789,13 +970,11 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     /// in step with the crossfade between notes.
     private func refreshChrome(
         appearanceModeOverride: AppearanceMode? = nil,
-        isFloatingOverride: Bool? = nil,
         fadeDuration: CFTimeInterval = 0
     ) {
         let idx = preferences.selectedNoteIndex
         let mode = appearanceModeOverride ?? preferences.appearanceMode
         let isDark = mode.resolvedIsDark
-        let floating = isFloatingOverride ?? preferences.isFloating
         let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
 
         let washAlpha: CGFloat = isDark ? 0.84 : 0.78
@@ -815,7 +994,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bottomBarModel.colors = colors
         bottomBarModel.isDark = isDark
         bottomBarModel.appearanceMode = mode
-        bottomBarModel.isFloating = floating
     }
 
     // MARK: - NSWindowDelegate

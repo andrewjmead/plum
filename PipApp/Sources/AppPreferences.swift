@@ -415,6 +415,10 @@ public final class AppPreferences: ObservableObject {
         /// The on/off switch this setting used to be; read once to carry the choice over.
         static let virtualSpaceEnabled = "pip.virtualSpaceEnabled"
         static let crossfadeNotes = "pip.crossfadeNotes"
+        static let swipeBetweenNotes = "pip.swipeBetweenNotes"
+        static let escapeHidesWindow = "pip.escapeHidesWindow"
+        static let checkSpelling = "pip.checkSpelling"
+        static let checkGrammar = "pip.checkGrammar"
         static let toggleWindowHotkey = "pip.hotkey.toggleWindow"
         static let toggleFloatingHotkey = "pip.hotkey.toggleFloating"
         static let editorShortcuts = "pip.hotkey.editorShortcuts"
@@ -464,6 +468,22 @@ public final class AppPreferences: ObservableObject {
 
     @Published public var crossfadeNotes: Bool {
         didSet { defaults.set(crossfadeNotes, forKey: Keys.crossfadeNotes) }
+    }
+
+    @Published public var swipeBetweenNotes: Bool {
+        didSet { defaults.set(swipeBetweenNotes, forKey: Keys.swipeBetweenNotes) }
+    }
+
+    @Published public var escapeHidesWindow: Bool {
+        didSet { defaults.set(escapeHidesWindow, forKey: Keys.escapeHidesWindow) }
+    }
+
+    @Published public var checkSpelling: Bool {
+        didSet { defaults.set(checkSpelling, forKey: Keys.checkSpelling) }
+    }
+
+    @Published public var checkGrammar: Bool {
+        didSet { defaults.set(checkGrammar, forKey: Keys.checkGrammar) }
     }
 
     @Published public var toggleWindowHotkey: KeyCombo {
@@ -585,6 +605,30 @@ public final class AppPreferences: ObservableObject {
             self.crossfadeNotes = defaults.bool(forKey: Keys.crossfadeNotes)
         } else {
             self.crossfadeNotes = true
+        }
+
+        if defaults.object(forKey: Keys.swipeBetweenNotes) != nil {
+            self.swipeBetweenNotes = defaults.bool(forKey: Keys.swipeBetweenNotes)
+        } else {
+            self.swipeBetweenNotes = true
+        }
+
+        if defaults.object(forKey: Keys.escapeHidesWindow) != nil {
+            self.escapeHidesWindow = defaults.bool(forKey: Keys.escapeHidesWindow)
+        } else {
+            self.escapeHidesWindow = true
+        }
+
+        if defaults.object(forKey: Keys.checkSpelling) != nil {
+            self.checkSpelling = defaults.bool(forKey: Keys.checkSpelling)
+        } else {
+            self.checkSpelling = true
+        }
+
+        if defaults.object(forKey: Keys.checkGrammar) != nil {
+            self.checkGrammar = defaults.bool(forKey: Keys.checkGrammar)
+        } else {
+            self.checkGrammar = true
         }
 
         self.toggleWindowHotkey = Self.loadCombo(forKey: Keys.toggleWindowHotkey, defaults: defaults)

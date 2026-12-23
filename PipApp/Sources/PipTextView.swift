@@ -26,6 +26,17 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
     public private(set) var fontChoice: FontChoice
     public private(set) var editorFontSize: CGFloat
     public var smartBulletsEnabled: Bool = true
+    public var escapeHidesWindow: Bool = true
+
+    /// Underline misspelled words as you type.
+    public var checksSpelling: Bool = true {
+        didSet { if checksSpelling != oldValue { applyTextChecking() } }
+    }
+
+    /// Underline grammar mistakes as you type.
+    public var checksGrammar: Bool = true {
+        didSet { if checksGrammar != oldValue { applyTextChecking() } }
+    }
 
     /// Extra space below the last line of text (clears bottom fade + dock normally,
     /// or up to `viewportHeight - 56` with Virtual Space) without shrinking NSScrollView's scroller track.
@@ -94,7 +105,7 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         isAutomaticDashSubstitutionEnabled = false
         isAutomaticTextReplacementEnabled = true
         isAutomaticSpellingCorrectionEnabled = false
-        isContinuousSpellCheckingEnabled = true
+        applyTextChecking()
         isAutomaticLinkDetectionEnabled = true
         isVerticallyResizable = false
         isHorizontallyResizable = false
@@ -166,6 +177,76 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         if selectedRange() != previous {
             ensureCaretInUnfadedZone()
         }
+    }
+
+    // MARK: - Spelling & Grammar
+
+    /// AppKit checks grammar only as part of checking spelling, so the checker runs when
+    /// either is wanted, and `handleTextCheckingResults` drops the spelling results when only
+    /// grammar is.
+    private func applyTextChecking() {
+        // Turning the checker off clears the marks it has drawn.
+        isContinuousSpellCheckingEnabled = false
+        isGrammarCheckingEnabled = checksGrammar
+        isContinuousSpellCheckingEnabled = checksSpelling || checksGrammar
+
+        // Turned back on, the checker only looks at text as it is edited, so text already in
+        // the note is checked here. Only these two kinds are asked for: the others, such as
+        // text replacement, would change the note.
+        guard isContinuousSpellCheckingEnabled, let length = textStorage?.length, length > 0 else { return }
+        var kinds: NSTextCheckingResult.CheckingType = .spelling
+        if checksGrammar {
+            kinds.insert(.grammar)
+        }
+        checkText(in: NSRange(location: 0, length: length), types: kinds.rawValue, options: [:])
+    }
+
+    public override func handleTextCheckingResults(
+        _ results: [NSTextCheckingResult],
+        forRange range: NSRange,
+        types checkingTypes: NSTextCheckingTypes,
+        options: [NSSpellChecker.OptionKey: Any] = [:],
+        orthography: NSOrthography,
+        wordCount: Int
+    ) {
+        let wanted = checksSpelling ? results : results.filter { $0.resultType != .spelling }
+        super.handleTextCheckingResults(
+            wanted,
+            forRange: range,
+            types: checkingTypes,
+            options: options,
+            orthography: orthography,
+            wordCount: wordCount
+        )
+    }
+
+    // MARK: - Pointer
+
+    /// A text view shows its I-beam wherever its frame reaches, also under the drag strips and
+    /// the bottom bar that lie over it. Those set their own pointer, so stay out of the way
+    /// unless the pointer is over the editor itself.
+    private func pointerIsOverEditor(_ event: NSEvent) -> Bool {
+        guard let contentView = window?.contentView, let scrollView = enclosingScrollView else { return true }
+        let point = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        guard let hit = contentView.hitTest(point) else { return false }
+        return hit.isDescendant(of: scrollView)
+    }
+
+    public override func mouseEntered(with event: NSEvent) {
+        // Sent also when a note is shown under a pointer that is not moving, as when the
+        // dock is scrubbed.
+        guard pointerIsOverEditor(event) else { return }
+        super.mouseEntered(with: event)
+    }
+
+    public override func mouseMoved(with event: NSEvent) {
+        guard pointerIsOverEditor(event) else { return }
+        super.mouseMoved(with: event)
+    }
+
+    public override func cursorUpdate(with event: NSEvent) {
+        guard pointerIsOverEditor(event) else { return }
+        super.cursorUpdate(with: event)
     }
 
     public override func scrollRangeToVisible(_ range: NSRange) {
@@ -723,6 +804,16 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
     }
 
     // MARK: - Keyboard Shortcuts
+
+    /// Esc. A text view's own response is to offer word completions.
+    public override func cancelOperation(_ sender: Any?) {
+        // While an input method is composing, Esc belongs to the composition.
+        guard escapeHidesWindow, !hasMarkedText() else {
+            super.cancelOperation(sender)
+            return
+        }
+        commandDelegate?.pipTextViewDidRequestHideWindow(self)
+    }
 
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // 1. Check user-configurable editor & navigation shortcuts first

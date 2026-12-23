@@ -25,6 +25,31 @@ public struct SettingsView: View {
 
     public var body: some View {
         Form {
+            Section("General") {
+                Toggle(isOn: $preferences.isFloating) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Float Window")
+                        Text("Keep Pip above other windows")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle(isOn: $preferences.escapeHidesWindow) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Esc Hides Pip")
+                        Text("Press Esc while editing to hide the note window")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle("Launch Pip at Login", isOn: Binding(
+                    get: { preferences.launchAtLogin },
+                    set: { preferences.launchAtLogin = $0 }
+                ))
+            }
+
             Section("Global Shortcuts") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -112,14 +137,20 @@ public struct SettingsView: View {
                     }
                 }
 
-                Toggle("Smart Bullet Lists (- or * converts to •)", isOn: $preferences.smartBullets)
-            }
+                Toggle(isOn: $preferences.swipeBetweenNotes) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Swipe Between Notes")
+                        Text("Swipe sideways with two fingers on the trackpad for the next or previous note")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
-            Section("General") {
-                Toggle("Launch Pip at Login", isOn: Binding(
-                    get: { preferences.launchAtLogin },
-                    set: { preferences.launchAtLogin = $0 }
-                ))
+                Toggle("Smart Bullet Lists (- or * converts to •)", isOn: $preferences.smartBullets)
+
+                Toggle("Check Spelling While Typing", isOn: $preferences.checkSpelling)
+
+                Toggle("Check Grammar While Typing", isOn: $preferences.checkGrammar)
             }
 
             Section("Sync & Data (macOS + iOS Ready)") {

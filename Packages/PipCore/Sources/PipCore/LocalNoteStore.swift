@@ -48,35 +48,27 @@ public actor LocalNoteStore {
         return NoteRecord.defaultCollection()
     }
 
-    /// Saves all 7 notes atomically. The first save through this store keeps the file it
-    /// replaces as the backup, so the backup holds the notes as they were when the app
-    /// launched. Copying on every save would double each write and leave a backup only one
-    /// typing pause old.
+    /// Saves all 7 notes atomically, preserving the prior file as a rolling backup.
     public func saveNotes(_ notes: [NoteRecord]) throws {
         try ensureDirectoryExists()
         let normalized = normalizeSlots(notes)
         let snapshot = NoteCollectionSnapshot(notes: normalized, exportedAt: Date())
         let data = try encoder.encode(snapshot)
 
-        if !hasKeptBackup {
-            hasKeptBackup = true
-            if FileManager.default.fileExists(atPath: notesURL.path) {
-                try? FileManager.default.removeItem(at: backupURL)
-                try? FileManager.default.copyItem(at: notesURL, to: backupURL)
-            }
+        if FileManager.default.fileExists(atPath: notesURL.path) {
+            try? FileManager.default.removeItem(at: backupURL)
+            try? FileManager.default.copyItem(at: notesURL, to: backupURL)
         }
 
         try data.write(to: notesURL, options: [.atomic])
     }
 
-    private var hasKeptBackup = false
-
     /// Synchronous atomic save specifically for `applicationWillTerminate` where the main thread
-    /// cannot block waiting for a `@MainActor` async hop. Leaves the backup alone, so it still
-    /// holds the notes from when the app launched.
+    /// cannot block waiting for a `@MainActor` async hop.
     public nonisolated func saveNotesSynchronously(_ notes: [NoteRecord]) {
         let dir = baseDirectory
         let targetURL = dir.appendingPathComponent("notes.json", isDirectory: false)
+        let backup = dir.appendingPathComponent("notes.backup.json", isDirectory: false)
 
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
@@ -92,6 +84,10 @@ public actor LocalNoteStore {
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let data = try enc.encode(snapshot)
+            if FileManager.default.fileExists(atPath: targetURL.path) {
+                try? FileManager.default.removeItem(at: backup)
+                try? FileManager.default.copyItem(at: targetURL, to: backup)
+            }
             try data.write(to: targetURL, options: [.atomic])
         } catch {
             // Best-effort flush during process termination.
