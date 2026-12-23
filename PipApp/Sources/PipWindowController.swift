@@ -13,6 +13,19 @@ private final class WindowDragStripView: NSView {
     }
 }
 
+/// Custom NSScrollView that forwards clicks in empty overscroll / short-note space below
+/// the text directly to its `PipTextView` so clicking anywhere in the window focuses typing.
+private final class PipScrollView: NSScrollView {
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        if let tv = documentView as? PipTextView {
+            window?.makeFirstResponder(tv)
+            let end = (tv.textStorage?.length) ?? 0
+            tv.setSelectedRange(NSRange(location: end, length: 0))
+        }
+    }
+}
+
 /// Soft vertical gradient overlay used at the top and bottom edges of the scrolling note
 /// so content fades gently under the top drag margin and behind the floating Liquid Glass dock.
 public final class PipScrollFadeView: NSView {
@@ -104,11 +117,11 @@ public final class PipPanel: NSPanel {
 }
 
 /// Manages the standalone Pip window with:
-/// - Native macOS behind-window vibrancy + translucent active-note wash (letting macOS own window corner radii)
+/// - Native macOS behind-window vibrancy + translucent active-note wash
 /// - Top drag strip (28pt) as the sole window-move handle
 /// - 7 pre-warmed `PipTextView` editors for sub-millisecond note switching
-/// - Soft top & bottom scroll fades
-/// - Native macOS 26 Liquid Glass bottom dock (with interactive draggable selection lens) + circular "..." menu
+/// - Optional top & bottom scroll fades + optional Virtual Space (scroll past end)
+/// - Native macOS 26 Liquid Glass bottom dock + circular "..." menu aligned at 14pt from bottom & right edges
 @MainActor
 public final class PipWindowController: NSWindowController, NSWindowDelegate, PipTextViewCommandDelegate {
     private let repository: NoteRepository
@@ -122,17 +135,17 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private let topFadeView = PipScrollFadeView(edge: .top)
     private let bottomFadeView = PipScrollFadeView(edge: .bottom)
     private let topDragStrip = WindowDragStripView()
+    private let bottomDragStrip = WindowDragStripView()
 
     private let bottomBarModel = PipBottomBarModel()
     private lazy var bottomBarHostingView = PipBottomBarHostingView(
         rootView: PipLiquidGlassBottomBar(model: bottomBarModel)
     )
 
-    private var scrollViews: [NSScrollView] = []
+    private var scrollViews: [PipScrollView] = []
     private var textViews: [PipTextView] = []
 
     private var cancellables: Set<AnyCancellable> = []
-    private var appearanceObservation: NSKeyValueObservation?
     private weak var previousFrontmostApp: NSRunningApplication?
     private var lastAppResignedAt: Date = .distantPast
 
@@ -154,6 +167,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bindObservers()
         applyWindowAppearance()
         applyFloatingLevel(preferences.isFloating)
+        updateScrollInsets()
+        updateFadeVisibility()
         selectNote(at: preferences.selectedNoteIndex, focusEditor: false)
     }
 
@@ -190,6 +205,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         topFadeView.translatesAutoresizingMaskIntoConstraints = false
         bottomFadeView.translatesAutoresizingMaskIntoConstraints = false
         topDragStrip.translatesAutoresizingMaskIntoConstraints = false
+        bottomDragStrip.translatesAutoresizingMaskIntoConstraints = false
 
         bottomBarModel.onSelectSlot = { [weak self] idx in
             self?.selectNote(at: idx, focusEditor: true)
@@ -208,6 +224,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         rootContainer.addSubview(topFadeView)
         rootContainer.addSubview(bottomFadeView)
         rootContainer.addSubview(topDragStrip)
+        rootContainer.addSubview(bottomDragStrip)
         rootContainer.addSubview(bottomBarHostingView)
 
         panel.contentView = rootContainer
@@ -233,7 +250,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             topFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
             topFadeView.heightAnchor.constraint(equalToConstant: 28),
 
-            // Top 28pt drag handle — the only region that moves the window.
+            // Top 28pt drag handle
             topDragStrip.topAnchor.constraint(equalTo: rootContainer.topAnchor),
             topDragStrip.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
             topDragStrip.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
@@ -244,14 +261,21 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             bottomFadeView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
             bottomFadeView.heightAnchor.constraint(equalToConstant: 104),
 
+            // Bottom drag area underneath the floating dock & "..." button (empty margins drag the window,
+            // while hits on the dock or "..." button are handled first by bottomBarHostingView).
+            bottomDragStrip.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            bottomDragStrip.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            bottomDragStrip.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
+            bottomDragStrip.heightAnchor.constraint(equalToConstant: 62),
+
             bottomBarHostingView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
             bottomBarHostingView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
             bottomBarHostingView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
-            bottomBarHostingView.heightAnchor.constraint(equalToConstant: 72)
+            bottomBarHostingView.heightAnchor.constraint(equalToConstant: 68)
         ])
 
         // Pre-warm all 7 note editors once at launch for zero-latency switching.
-        let isDark = resolvedIsDarkMode()
+        let isDark = preferences.appearanceMode.resolvedIsDark
         for idx in 0..<NotePalette.slotCount {
             let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
             let textView = PipTextView(
@@ -260,12 +284,16 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
                 fontChoice: preferences.fontChoice,
                 fontSize: CGFloat(preferences.fontSize)
             )
-            textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: panel.frame.height)
+            textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: 0)
             textView.smartBulletsEnabled = preferences.smartBullets
             textView.commandDelegate = self
+            textView.shortcutResolver = { [weak self] event in
+                self?.preferences.matchingEditorAction(for: event)
+            }
             textView.loadDocument(repository.note(at: idx).document)
+            textView.sizeToFit()
 
-            let scrollView = NSScrollView()
+            let scrollView = PipScrollView()
             scrollView.documentView = textView
             scrollView.hasVerticalScroller = true
             scrollView.hasHorizontalScroller = false
@@ -275,7 +303,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             scrollView.backgroundColor = .clear
             scrollView.contentView.drawsBackground = false
             scrollView.automaticallyAdjustsContentInsets = false
-            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 72, right: 0)
+            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 68, right: 0)
             scrollView.scrollerStyle = .overlay
             scrollView.translatesAutoresizingMaskIntoConstraints = false
             scrollView.isHidden = (idx != preferences.selectedNoteIndex)
@@ -299,6 +327,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
                 guard let self, (0..<self.textViews.count).contains(idx) else { return }
                 let doc = self.repository.note(at: idx).document
                 self.textViews[idx].loadDocument(doc)
+                self.textViews[idx].sizeToFit()
                 self.refreshChrome()
             }
             .store(in: &cancellables)
@@ -333,26 +362,65 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             }
             .store(in: &cancellables)
 
-        preferences.$toggleFloatingHotkey
+        preferences.$showScrollFade
             .removeDuplicates()
             .sink { [weak self] _ in
-                self?.refreshChrome()
+                self?.updateFadeVisibility()
             }
             .store(in: &cancellables)
 
-        appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
+        preferences.$virtualSpaceEnabled
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                self?.updateScrollInsets()
+            }
+            .store(in: &cancellables)
+
+        // Track live macOS System Appearance toggles (Control Center / Auto Light-Dark)
+        DistributedNotificationCenter.default()
+            .publisher(for: Notification.Name("AppleInterfaceThemeChangedNotification"))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.preferences.appearanceMode == .system else { return }
+                self.applyWindowAppearance()
                 self.restyleAllEditors()
                 self.refreshChrome()
             }
-        }
+            .store(in: &cancellables)
 
         NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
             .sink { [weak self] _ in
                 self?.lastAppResignedAt = Date()
             }
             .store(in: &cancellables)
+    }
+
+    // MARK: - Scroll Fade & Virtual Space
+
+    private func updateFadeVisibility() {
+        let visible = preferences.showScrollFade
+        topFadeView.isHidden = !visible
+        bottomFadeView.isHidden = !visible
+    }
+
+    private func updateScrollInsets() {
+        let viewportHeight = max(240, window?.contentView?.bounds.height ?? window?.frame.height ?? 442)
+        let bottomInset: CGFloat = preferences.virtualSpaceEnabled
+            ? max(68, viewportHeight - 64)
+            : 68
+
+        for scrollView in scrollViews {
+            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
+            // If disabling virtual space while scrolled past the normal bottom, clamp smoothly back into bounds.
+            if !preferences.virtualSpaceEnabled, let docView = scrollView.documentView {
+                let maxY = max(0, docView.frame.height + bottomInset - scrollView.bounds.height)
+                let currentOrigin = scrollView.contentView.bounds.origin
+                if currentOrigin.y > maxY {
+                    scrollView.contentView.scroll(to: NSPoint(x: currentOrigin.x, y: maxY))
+                    scrollView.reflectScrolledClipView(scrollView.contentView)
+                }
+            }
+        }
     }
 
     // MARK: - Window Show / Hide (Bring to Front / Send to Back)
@@ -451,8 +519,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         let buttonRightX = rootContainer.bounds.width - edgeInset
         let buttonTopY = edgeInset + buttonDiameter
 
-        // NSMenu.popUp(positioning: nil, at:in:) places the menu's TOP-LEFT corner at `anchorPoint`
-        // in a non-flipped view, so adding menuHeight lifts the menu's bottom edge to `buttonTopY + gapAboveButton`.
         let anchorPoint = NSPoint(
             x: max(edgeInset, buttonRightX - menuWidth),
             y: min(rootContainer.bounds.height - edgeInset, buttonTopY + gapAboveButton + menuHeight)
@@ -534,19 +600,15 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     // MARK: - Appearance & Theming
 
     private func resolvedIsDarkMode() -> Bool {
-        switch preferences.appearanceMode {
-        case .light:
-            return false
-        case .dark:
-            return true
-        case .system:
-            let effective = window?.effectiveAppearance ?? NSApp.effectiveAppearance
-            return effective.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        }
+        preferences.appearanceMode.resolvedIsDark
     }
 
     private func applyWindowAppearance() {
-        window?.appearance = preferences.appearanceMode.nsAppearance
+        let targetAppearance = preferences.appearanceMode.nsAppearance
+        NSApp.appearance = targetAppearance
+        window?.appearance = targetAppearance
+        visualEffectBackdrop.appearance = targetAppearance
+        rootContainer.appearance = targetAppearance
     }
 
     private func restyleAllEditors() {
@@ -574,6 +636,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bottomBarModel.notes = repository.notes
         bottomBarModel.colors = colors
         bottomBarModel.isDark = isDark
+        bottomBarModel.appearanceMode = preferences.appearanceMode
         bottomBarModel.isFloating = preferences.isFloating
     }
 
@@ -585,6 +648,9 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     public func windowDidResize(_ notification: Notification) {
         saveWindowFrame()
+        if preferences.virtualSpaceEnabled {
+            updateScrollInsets()
+        }
     }
 
     private func saveWindowFrame() {

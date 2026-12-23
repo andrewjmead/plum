@@ -87,8 +87,13 @@ public final class MenuBarController: NSObject {
             let preview = note.document.firstLinePreview(maxLength: 28)
             let title = preview.isEmpty ? "\(idx + 1). \(palette.name)" : "\(idx + 1). \(preview)"
 
-            let item = NSMenuItem(title: title, action: #selector(menuSelectNote(_:)), keyEquivalent: "\(idx + 1)")
-            item.keyEquivalentModifierMask = [.command]
+            let slotCombo = preferences.combo(for: EditorShortcutAction.noteSlotActions[idx])
+            let item = NSMenuItem(
+                title: title,
+                action: #selector(menuSelectNote(_:)),
+                keyEquivalent: slotCombo.menuKeyEquivalent
+            )
+            item.keyEquivalentModifierMask = slotCombo.modifierFlags
             item.tag = idx
             item.target = self
             item.state = (idx == preferences.selectedNoteIndex) ? .on : .off

@@ -19,6 +19,7 @@ public protocol PipTextViewCommandDelegate: AnyObject {
 public final class PipTextView: NSTextView {
     public let slotIndex: Int
     public weak var commandDelegate: PipTextViewCommandDelegate?
+    public var shortcutResolver: ((NSEvent) -> EditorShortcutAction?)?
 
     public private(set) var themeColors: NoteThemeColors
     public private(set) var fontChoice: FontChoice
@@ -435,10 +436,41 @@ public final class PipTextView: NSTextView {
     // MARK: - Keyboard Shortcuts
 
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // 1. Check user-configurable editor & navigation shortcuts first
+        if let action = shortcutResolver?(event) {
+            switch action {
+            case .previousNote:
+                commandDelegate?.pipTextViewDidRequestSelectPreviousSlot(self)
+            case .nextNote:
+                commandDelegate?.pipTextViewDidRequestSelectNextSlot(self)
+            case .bold:
+                toggleStyleFlag(.bold)
+            case .italic:
+                toggleStyleFlag(.italic)
+            case .underline:
+                toggleStyleFlag(.underline)
+            case .heading:
+                toggleStyleFlag(.heading)
+            case .strikethrough:
+                toggleStyleFlag(.strikethrough)
+            case .inlineCode:
+                toggleStyleFlag(.code)
+            case .insertLink:
+                promptForLink()
+            case .pastePlainText:
+                pasteAsPlainText(nil)
+            default:
+                if let idx = action.noteSlotIndex {
+                    commandDelegate?.pipTextView(self, didRequestSelectSlot: idx)
+                }
+            }
+            return true
+        }
+
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
 
-        // Ctrl+Tab / Ctrl+Shift+Tab -> Next / Previous note
+        // 2. Built-in convenience navigation & window controls
         if event.keyCode == 48 && flags.contains(.control) {
             if flags.contains(.shift) {
                 commandDelegate?.pipTextViewDidRequestSelectPreviousSlot(self)
@@ -448,46 +480,9 @@ public final class PipTextView: NSTextView {
             return true
         }
 
-        guard flags.contains(.command) else {
-            return super.performKeyEquivalent(with: event)
-        }
-
-        // Cmd+1 ... Cmd+7 -> Instant note switch
-        if flags == .command, let num = Int(key), (1...7).contains(num) {
-            commandDelegate?.pipTextView(self, didRequestSelectSlot: num - 1)
+        if flags == [.command, .shift], key == "f" {
+            commandDelegate?.pipTextViewDidRequestToggleFloating(self)
             return true
-        }
-
-        // Cmd+Shift+[ / ] -> Prev / Next note
-        if flags == [.command, .shift] {
-            if key == "[" || key == "{" {
-                commandDelegate?.pipTextViewDidRequestSelectPreviousSlot(self)
-                return true
-            }
-            if key == "]" || key == "}" {
-                commandDelegate?.pipTextViewDidRequestSelectNextSlot(self)
-                return true
-            }
-            if key == "x" {
-                toggleStyleFlag(.strikethrough)
-                return true
-            }
-            if key == "h" {
-                toggleStyleFlag(.heading)
-                return true
-            }
-            if key == "k" {
-                toggleStyleFlag(.code)
-                return true
-            }
-            if key == "f" {
-                commandDelegate?.pipTextViewDidRequestToggleFloating(self)
-                return true
-            }
-            if key == "v" {
-                pasteAsPlainText(nil)
-                return true
-            }
         }
 
         if flags == [.command, .option], key == "1" {
@@ -497,18 +492,6 @@ public final class PipTextView: NSTextView {
 
         if flags == .command {
             switch key {
-            case "b":
-                toggleStyleFlag(.bold)
-                return true
-            case "i":
-                toggleStyleFlag(.italic)
-                return true
-            case "u":
-                toggleStyleFlag(.underline)
-                return true
-            case "k":
-                promptForLink()
-                return true
             case ",":
                 commandDelegate?.pipTextViewDidRequestOpenSettings(self)
                 return true

@@ -2,23 +2,63 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Interactive macOS hotkey recorder control for SwiftUI Settings.
+/// Coordinates active recording state across all shortcut recorders in Settings so:
+/// - Starting a new recorder automatically cancels any previous recorder
+/// - Global hotkeys stay suspended whenever *any* recorder is active and resume cleanly once none are
+@MainActor
+public final class ShortcutRecorderCoordinator: ObservableObject {
+    @Published public var activeRecorderID: UUID? {
+        didSet {
+            onRecordingStateChanged?(activeRecorderID != nil)
+        }
+    }
+
+    public var onRecordingStateChanged: ((Bool) -> Void)?
+
+    public init(onRecordingStateChanged: ((Bool) -> Void)? = nil) {
+        self.onRecordingStateChanged = onRecordingStateChanged
+    }
+
+    public func beginRecording(id: UUID) {
+        activeRecorderID = id
+    }
+
+    public func endRecording(id: UUID) {
+        if activeRecorderID == id {
+            activeRecorderID = nil
+        }
+    }
+
+    public func cancelAll() {
+        activeRecorderID = nil
+    }
+}
+
+/// Interactive macOS hotkey recorder control that automatically cancels recording
+/// when clicking elsewhere, switching focus, leaving the window, or pressing Escape.
 public struct ShortcutRecorderButton: View {
     @Binding var combo: KeyCombo
     let defaultCombo: KeyCombo
-    let onRecordingChanged: (Bool) -> Void
+    @ObservedObject var coordinator: ShortcutRecorderCoordinator
 
-    @State private var isRecording = false
-    @State private var eventMonitor: Any?
+    @State private var recorderID = UUID()
+    @State private var isHovered = false
+    @State private var keyMonitor: Any?
+    @State private var mouseMonitor: Any?
+    @State private var notificationTokens: [NSObjectProtocol] = []
+
+    private var isRecording: Bool {
+        coordinator.activeRecorderID == recorderID
+    }
 
     public init(
         combo: Binding<KeyCombo>,
         defaultCombo: KeyCombo,
-        onRecordingChanged: @escaping (Bool) -> Void
+        coordinator: ShortcutRecorderCoordinator
     ) {
         self._combo = combo
         self.defaultCombo = defaultCombo
-        self.onRecordingChanged = onRecordingChanged
+        self.coordinator = coordinator
     }
 
     public var body: some View {
@@ -40,6 +80,9 @@ public struct ShortcutRecorderButton: View {
                     )
             }
             .buttonStyle(.plain)
+            .onHover { hovering in
+                isHovered = hovering
+            }
 
             if combo != defaultCombo {
                 Button(action: {
@@ -52,6 +95,11 @@ public struct ShortcutRecorderButton: View {
                 }
                 .buttonStyle(.plain)
                 .help("Reset to default (\(defaultCombo.displayString))")
+            }
+        }
+        .onChange(of: coordinator.activeRecorderID) { _, newValue in
+            if newValue != recorderID {
+                teardownMonitors()
             }
         }
         .onDisappear {
@@ -68,12 +116,12 @@ public struct ShortcutRecorderButton: View {
     }
 
     private func startRecording() {
-        isRecording = true
-        onRecordingChanged(true)
+        coordinator.beginRecording(id: recorderID)
+        teardownMonitors()
 
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            // Escape cancels recording without changing the shortcut.
-            if event.keyCode == UInt16(kVK_Escape) {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
+            // Escape or Tab cancels recording and returns to the existing shortcut cleanly.
+            if event.keyCode == UInt16(kVK_Escape) || (event.keyCode == UInt16(kVK_Tab) && event.modifierFlags.intersection([.command, .option, .control]).isEmpty) {
                 stopRecording()
                 return nil
             }
@@ -92,17 +140,49 @@ public struct ShortcutRecorderButton: View {
             stopRecording()
             return nil
         }
+
+        // Clicking anywhere outside this recorder button immediately cancels recording
+        // while letting the click pass through naturally to whatever the user clicked.
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+            if !isHovered {
+                stopRecording()
+            }
+            return event
+        }
+
+        // Leaving the Settings window or switching to another app immediately cancels recording.
+        let nc = NotificationCenter.default
+        let resignApp = nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                stopRecording()
+            }
+        }
+        let resignKey = nc.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                stopRecording()
+            }
+        }
+        notificationTokens = [resignApp, resignKey]
     }
 
     private func stopRecording() {
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
+        teardownMonitors()
+        coordinator.endRecording(id: recorderID)
+    }
+
+    private func teardownMonitors() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
         }
-        if isRecording {
-            isRecording = false
-            onRecordingChanged(false)
+        if let mouseMonitor {
+            NSEvent.removeMonitor(mouseMonitor)
+            self.mouseMonitor = nil
         }
+        for token in notificationTokens {
+            NotificationCenter.default.removeObserver(token)
+        }
+        notificationTokens.removeAll()
     }
 
     private static func isFunctionKeyCode(_ code: UInt32) -> Bool {

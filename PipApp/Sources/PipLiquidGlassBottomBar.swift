@@ -11,6 +11,7 @@ public final class PipBottomBarModel: ObservableObject {
     @Published public var notes: [NoteRecord] = NoteRecord.defaultCollection()
     @Published public var colors: NoteThemeColors = NotePalette.palette(for: 0).light
     @Published public var isDark: Bool = false
+    @Published public var appearanceMode: AppearanceMode = .system
     @Published public var isFloating: Bool = false
 
     public var onSelectSlot: ((Int) -> Void)?
@@ -67,7 +68,8 @@ public struct PipLiquidGlassBottomBar: View {
         }
         .padding(.bottom, 14)
         .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .bottom)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .preferredColorScheme(model.appearanceMode.colorScheme)
     }
 
     // MARK: - Native macOS 26 Liquid Glass
@@ -117,10 +119,10 @@ public struct PipLiquidGlassBottomBar: View {
         return ZStack(alignment: .leading) {
             // Single persistent selection pill sitting BEHIND the 7 dots — never inserted/removed,
             // so it smoothly glides with drag and settles cleanly right onto the released slot.
-            Capsule()
+            Capsule(style: .circular)
                 .fill(activeDotColor.opacity(fillOpacity))
                 .overlay(
-                    Capsule()
+                    Capsule(style: .circular)
                         .strokeBorder(activeDotColor.opacity(borderOpacity), lineWidth: 1.25)
                 )
                 .shadow(

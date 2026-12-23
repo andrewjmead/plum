@@ -4,6 +4,7 @@ import Combine
 import Foundation
 import PipCore
 import ServiceManagement
+import SwiftUI
 
 public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
     public var keyCode: UInt32
@@ -42,6 +43,11 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
         if flags.contains(.control) { result |= UInt32(controlKey) }
         if flags.contains(.shift) { result |= UInt32(shiftKey) }
         return result
+    }
+
+    public func matches(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        return UInt32(event.keyCode) == keyCode && Self.carbonModifiers(from: flags) == carbonModifiers
     }
 
     public var displayString: String {
@@ -159,6 +165,115 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Every in-app navigation and formatting shortcut — all individually customizable in Settings.
+public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
+    case previousNote
+    case nextNote
+    case bold
+    case italic
+    case underline
+    case heading
+    case strikethrough
+    case inlineCode
+    case insertLink
+    case pastePlainText
+    case selectNote1
+    case selectNote2
+    case selectNote3
+    case selectNote4
+    case selectNote5
+    case selectNote6
+    case selectNote7
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .previousNote: return "Previous Note"
+        case .nextNote: return "Next Note"
+        case .bold: return "Bold (Accent Tinted)"
+        case .italic: return "Italic"
+        case .underline: return "Underline"
+        case .heading: return "Heading"
+        case .strikethrough: return "Strikethrough"
+        case .inlineCode: return "Inline Code"
+        case .insertLink: return "Add / Edit Link"
+        case .pastePlainText: return "Paste Plain Text"
+        case .selectNote1: return "Note 1 (Amber)"
+        case .selectNote2: return "Note 2 (Coral)"
+        case .selectNote3: return "Note 3 (Tangerine)"
+        case .selectNote4: return "Note 4 (Rose)"
+        case .selectNote5: return "Note 5 (Indigo)"
+        case .selectNote6: return "Note 6 (Sky)"
+        case .selectNote7: return "Note 7 (Sage)"
+        }
+    }
+
+    public var defaultCombo: KeyCombo {
+        switch self {
+        case .previousNote:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_LeftBracket), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .nextNote:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_RightBracket), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .bold:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_B), carbonModifiers: UInt32(cmdKey))
+        case .italic:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_I), carbonModifiers: UInt32(cmdKey))
+        case .underline:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_U), carbonModifiers: UInt32(cmdKey))
+        case .heading:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_H), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .strikethrough:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_X), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .inlineCode:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_K), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .insertLink:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_K), carbonModifiers: UInt32(cmdKey))
+        case .pastePlainText:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_V), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .selectNote1:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_1), carbonModifiers: UInt32(cmdKey))
+        case .selectNote2:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_2), carbonModifiers: UInt32(cmdKey))
+        case .selectNote3:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_3), carbonModifiers: UInt32(cmdKey))
+        case .selectNote4:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_4), carbonModifiers: UInt32(cmdKey))
+        case .selectNote5:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_5), carbonModifiers: UInt32(cmdKey))
+        case .selectNote6:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_6), carbonModifiers: UInt32(cmdKey))
+        case .selectNote7:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_7), carbonModifiers: UInt32(cmdKey))
+        }
+    }
+
+    public static let primaryEditorActions: [EditorShortcutAction] = [
+        .previousNote, .nextNote,
+        .bold, .italic, .underline,
+        .heading, .strikethrough, .inlineCode,
+        .insertLink, .pastePlainText
+    ]
+
+    public static let noteSlotActions: [EditorShortcutAction] = [
+        .selectNote1, .selectNote2, .selectNote3, .selectNote4,
+        .selectNote5, .selectNote6, .selectNote7
+    ]
+
+    public var noteSlotIndex: Int? {
+        switch self {
+        case .selectNote1: return 0
+        case .selectNote2: return 1
+        case .selectNote3: return 2
+        case .selectNote4: return 3
+        case .selectNote5: return 4
+        case .selectNote6: return 5
+        case .selectNote7: return 6
+        default: return nil
+        }
+    }
+}
+
 public enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
     case system
     case light
@@ -179,6 +294,27 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
         case .system: return nil
         case .light: return NSAppearance(named: .aqua)
         case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
+    public var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    /// Reads the live macOS System Appearance setting directly (never stale after switching from Light/Dark to System).
+    public static var isMacOSSystemDark: Bool {
+        UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+    }
+
+    public var resolvedIsDark: Bool {
+        switch self {
+        case .light: return false
+        case .dark: return true
+        case .system: return Self.isMacOSSystemDark
         }
     }
 }
@@ -242,8 +378,11 @@ public final class AppPreferences: ObservableObject {
         static let fontChoice = "pip.fontChoice"
         static let fontSize = "pip.fontSize"
         static let smartBullets = "pip.smartBullets"
+        static let showScrollFade = "pip.showScrollFade"
+        static let virtualSpaceEnabled = "pip.virtualSpaceEnabled"
         static let toggleWindowHotkey = "pip.hotkey.toggleWindow"
         static let toggleFloatingHotkey = "pip.hotkey.toggleFloating"
+        static let editorShortcuts = "pip.hotkey.editorShortcuts"
         static let windowFrame = "pip.windowFrame"
     }
 
@@ -280,12 +419,53 @@ public final class AppPreferences: ObservableObject {
         didSet { defaults.set(smartBullets, forKey: Keys.smartBullets) }
     }
 
+    @Published public var showScrollFade: Bool {
+        didSet { defaults.set(showScrollFade, forKey: Keys.showScrollFade) }
+    }
+
+    @Published public var virtualSpaceEnabled: Bool {
+        didSet { defaults.set(virtualSpaceEnabled, forKey: Keys.virtualSpaceEnabled) }
+    }
+
     @Published public var toggleWindowHotkey: KeyCombo {
         didSet { Self.saveCombo(toggleWindowHotkey, forKey: Keys.toggleWindowHotkey, defaults: defaults) }
     }
 
     @Published public var toggleFloatingHotkey: KeyCombo {
         didSet { Self.saveCombo(toggleFloatingHotkey, forKey: Keys.toggleFloatingHotkey, defaults: defaults) }
+    }
+
+    @Published public var editorShortcuts: [EditorShortcutAction: KeyCombo] {
+        didSet { saveEditorShortcuts() }
+    }
+
+    public func combo(for action: EditorShortcutAction) -> KeyCombo {
+        editorShortcuts[action] ?? action.defaultCombo
+    }
+
+    public func setCombo(_ combo: KeyCombo, for action: EditorShortcutAction) {
+        if combo == action.defaultCombo {
+            editorShortcuts.removeValue(forKey: action)
+        } else {
+            editorShortcuts[action] = combo
+        }
+    }
+
+    public func resetEditorShortcuts() {
+        editorShortcuts.removeAll()
+    }
+
+    public var hasCustomEditorShortcuts: Bool {
+        !editorShortcuts.isEmpty
+    }
+
+    public func matchingEditorAction(for event: NSEvent) -> EditorShortcutAction? {
+        for action in EditorShortcutAction.allCases {
+            if combo(for: action).matches(event) {
+                return action
+            }
+        }
+        return nil
     }
 
     public var savedWindowFrame: NSRect? {
@@ -348,10 +528,43 @@ public final class AppPreferences: ObservableObject {
             self.smartBullets = true
         }
 
+        if defaults.object(forKey: Keys.showScrollFade) != nil {
+            self.showScrollFade = defaults.bool(forKey: Keys.showScrollFade)
+        } else {
+            self.showScrollFade = true
+        }
+
+        self.virtualSpaceEnabled = defaults.bool(forKey: Keys.virtualSpaceEnabled)
+
         self.toggleWindowHotkey = Self.loadCombo(forKey: Keys.toggleWindowHotkey, defaults: defaults)
             ?? .defaultToggleWindow
         self.toggleFloatingHotkey = Self.loadCombo(forKey: Keys.toggleFloatingHotkey, defaults: defaults)
             ?? .defaultToggleFloating
+        self.editorShortcuts = Self.loadEditorShortcuts(defaults: defaults)
+    }
+
+    private func saveEditorShortcuts() {
+        var rawDict: [String: KeyCombo] = [:]
+        for (action, combo) in editorShortcuts {
+            rawDict[action.rawValue] = combo
+        }
+        if let data = try? JSONEncoder().encode(rawDict) {
+            defaults.set(data, forKey: Keys.editorShortcuts)
+        }
+    }
+
+    private static func loadEditorShortcuts(defaults: UserDefaults) -> [EditorShortcutAction: KeyCombo] {
+        guard let data = defaults.data(forKey: Keys.editorShortcuts),
+              let rawDict = try? JSONDecoder().decode([String: KeyCombo].self, from: data) else {
+            return [:]
+        }
+        var result: [EditorShortcutAction: KeyCombo] = [:]
+        for (key, combo) in rawDict {
+            if let action = EditorShortcutAction(rawValue: key), combo != action.defaultCombo {
+                result[action] = combo
+            }
+        }
+        return result
     }
 
     private static func saveCombo(_ combo: KeyCombo, forKey key: String, defaults: UserDefaults) {

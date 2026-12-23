@@ -6,9 +6,22 @@ import UniformTypeIdentifiers
 public struct SettingsView: View {
     @ObservedObject var preferences: AppPreferences
     @ObservedObject var repository: NoteRepository
-    let onRecordingShortcutChanged: (Bool) -> Void
+    @StateObject private var recorderCoordinator: ShortcutRecorderCoordinator
 
     @State private var feedbackMessage: String?
+    @State private var showNoteSlotShortcuts = false
+
+    public init(
+        preferences: AppPreferences,
+        repository: NoteRepository,
+        onRecordingShortcutChanged: @escaping (Bool) -> Void
+    ) {
+        self.preferences = preferences
+        self.repository = repository
+        self._recorderCoordinator = StateObject(
+            wrappedValue: ShortcutRecorderCoordinator(onRecordingStateChanged: onRecordingShortcutChanged)
+        )
+    }
 
     public var body: some View {
         Form {
@@ -24,14 +37,14 @@ public struct SettingsView: View {
                     ShortcutRecorderButton(
                         combo: $preferences.toggleWindowHotkey,
                         defaultCombo: .defaultToggleWindow,
-                        onRecordingChanged: onRecordingShortcutChanged
+                        coordinator: recorderCoordinator
                     )
                 }
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Toggle Float on Top")
-                        Text("Pin or unpin Pip above other windows (also ⌘⇧F)")
+                        Text("Pin or unpin Pip above other windows")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -39,7 +52,7 @@ public struct SettingsView: View {
                     ShortcutRecorderButton(
                         combo: $preferences.toggleFloatingHotkey,
                         defaultCombo: .defaultToggleFloating,
-                        onRecordingChanged: onRecordingShortcutChanged
+                        coordinator: recorderCoordinator
                     )
                 }
             }
@@ -65,6 +78,24 @@ public struct SettingsView: View {
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .frame(width: 46, alignment: .trailing)
+                }
+
+                Toggle(isOn: $preferences.showScrollFade) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Scroll Edge Fade")
+                        Text("Softly fade note text near the top and bottom edges")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle(isOn: $preferences.virtualSpaceEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Virtual Space")
+                        Text("Scroll past the end so the bottom of a note can reach the top of the window")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Toggle("Smart Bullet Lists (- or * converts to •)", isOn: $preferences.smartBullets)
@@ -117,20 +148,47 @@ public struct SettingsView: View {
                 }
             }
 
-            Section("Keyboard Reference") {
-                VStack(alignment: .leading, spacing: 4) {
-                    shortcutHintRow("Switch Notes 1–7", "⌘1 – ⌘7")
-                    shortcutHintRow("Previous / Next Note", "⌘⇧[  /  ⌘⇧]")
-                    shortcutHintRow("Bold (Accent Tinted) / Italic / Underline", "⌘B  /  ⌘I  /  ⌘U")
-                    shortcutHintRow("Heading / Strikethrough / Code", "⌘⇧H  /  ⌘⇧X  /  ⌘⇧K")
-                    shortcutHintRow("Insert or Edit Link", "⌘K")
-                    shortcutHintRow("Paste Plain Text", "⌘⇧V")
+            Section("Editor & Navigation Shortcuts") {
+                ForEach(EditorShortcutAction.primaryEditorActions) { action in
+                    editorShortcutRow(for: action)
                 }
-                .font(.caption)
+
+                DisclosureGroup("Switch to Note 1–7", isExpanded: $showNoteSlotShortcuts) {
+                    ForEach(EditorShortcutAction.noteSlotActions) { action in
+                        editorShortcutRow(for: action)
+                    }
+                }
+
+                if preferences.hasCustomEditorShortcuts {
+                    HStack {
+                        Spacer()
+                        Button("Reset All Editor Shortcuts") {
+                            recorderCoordinator.cancelAll()
+                            preferences.resetEditorShortcuts()
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 470, height: 540)
+        .frame(minWidth: 480, idealWidth: 500, minHeight: 520, idealHeight: 620)
+        .preferredColorScheme(preferences.appearanceMode.colorScheme)
+    }
+
+    private func editorShortcutRow(for action: EditorShortcutAction) -> some View {
+        HStack {
+            Text(action.displayName)
+            Spacer()
+            ShortcutRecorderButton(
+                combo: Binding(
+                    get: { preferences.combo(for: action) },
+                    set: { preferences.setCombo($0, for: action) }
+                ),
+                defaultCombo: action.defaultCombo,
+                coordinator: recorderCoordinator
+            )
+        }
     }
 
     private var syncSymbolName: String {
@@ -148,17 +206,6 @@ public struct SettingsView: View {
         case .idle: return .green
         case .syncing: return .accentColor
         case .error: return .orange
-        }
-    }
-
-    private func shortcutHintRow(_ label: String, _ keys: String) -> some View {
-        HStack {
-            Text(label)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(keys)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.primary)
         }
     }
 
@@ -224,8 +271,10 @@ public final class SettingsWindowController: NSWindowController {
         let hosting = NSHostingController(rootView: contentView)
         let window = NSWindow(contentViewController: hosting)
         window.title = "Pip Settings"
-        window.styleMask = [.titled, .closable]
+        window.styleMask = [.titled, .closable, .resizable]
+        window.minSize = NSSize(width: 480, height: 500)
         window.isReleasedWhenClosed = false
+        window.appearance = preferences.appearanceMode.nsAppearance
         window.center()
         super.init(window: window)
     }

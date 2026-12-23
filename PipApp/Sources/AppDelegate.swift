@@ -17,6 +17,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Strictly menu-bar only — no Dock icon.
         NSApp.setActivationPolicy(.accessory)
+        NSApp.appearance = preferences.appearanceMode.nsAppearance
         installMainMenu()
 
         let wc = PipWindowController(
@@ -47,7 +48,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.menuBarController = mb
 
-        setupGlobalHotKeys()
+        setupObservers()
 
         Task {
             await repository.load()
@@ -59,7 +60,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         repository.flushPendingSavesSynchronously()
     }
 
-    private func setupGlobalHotKeys() {
+    private func setupObservers() {
         hotKeyManager.onAction = { [weak self] action in
             guard let self else { return }
             switch action {
@@ -88,6 +89,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.hotKeyManager.register(combo: combo, for: .toggleFloating)
             }
             .store(in: &cancellables)
+
+        preferences.$appearanceMode
+            .removeDuplicates()
+            .sink { [weak self] mode in
+                NSApp.appearance = mode.nsAppearance
+                self?.settingsWindowController?.window?.appearance = mode.nsAppearance
+            }
+            .store(in: &cancellables)
+
+        preferences.$editorShortcuts
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                self?.installMainMenu()
+            }
+            .store(in: &cancellables)
     }
 
     private func openSettings() {
@@ -100,11 +117,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         }
+        settingsWindowController?.window?.appearance = preferences.appearanceMode.nsAppearance
         settingsWindowController?.present()
     }
 
-    /// Installs standard App / Edit / Format menus so Cmd+C/V/X/Z/A/B/I/U/K/,/Q
-    /// route seamlessly through the macOS responder chain even for an accessory app.
+    /// Installs standard App / Edit / Format menus synced with the user's custom editor shortcuts.
     private func installMainMenu() {
         let mainMenu = NSMenu()
 
@@ -127,33 +144,32 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        let pastePlain = NSMenuItem(title: "Paste and Match Style", action: #selector(NSTextView.pasteAsPlainText(_:)), keyEquivalent: "V")
-        pastePlain.keyEquivalentModifierMask = [.command, .shift]
-        editMenu.addItem(pastePlain)
+        editMenu.addItem(makeMenuItem(title: "Paste and Match Style", action: #selector(NSTextView.pasteAsPlainText(_:)), shortcut: .pastePlainText))
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
         let formatMenuItem = NSMenuItem()
         let formatMenu = NSMenu(title: "Format")
-        formatMenu.addItem(withTitle: "Bold", action: #selector(PipTextView.toggleBoldAction(_:)), keyEquivalent: "b")
-        formatMenu.addItem(withTitle: "Italic", action: #selector(PipTextView.toggleItalicAction(_:)), keyEquivalent: "i")
-        formatMenu.addItem(withTitle: "Underline", action: #selector(PipTextView.toggleUnderlineAction(_:)), keyEquivalent: "u")
-        let strikeItem = NSMenuItem(title: "Strikethrough", action: #selector(PipTextView.toggleStrikethroughAction(_:)), keyEquivalent: "X")
-        strikeItem.keyEquivalentModifierMask = [.command, .shift]
-        formatMenu.addItem(strikeItem)
-        let headingItem = NSMenuItem(title: "Heading", action: #selector(PipTextView.toggleHeadingAction(_:)), keyEquivalent: "H")
-        headingItem.keyEquivalentModifierMask = [.command, .shift]
-        formatMenu.addItem(headingItem)
-        let codeItem = NSMenuItem(title: "Inline Code", action: #selector(PipTextView.toggleCodeAction(_:)), keyEquivalent: "K")
-        codeItem.keyEquivalentModifierMask = [.command, .shift]
-        formatMenu.addItem(codeItem)
+        formatMenu.addItem(makeMenuItem(title: "Bold", action: #selector(PipTextView.toggleBoldAction(_:)), shortcut: .bold))
+        formatMenu.addItem(makeMenuItem(title: "Italic", action: #selector(PipTextView.toggleItalicAction(_:)), shortcut: .italic))
+        formatMenu.addItem(makeMenuItem(title: "Underline", action: #selector(PipTextView.toggleUnderlineAction(_:)), shortcut: .underline))
+        formatMenu.addItem(makeMenuItem(title: "Strikethrough", action: #selector(PipTextView.toggleStrikethroughAction(_:)), shortcut: .strikethrough))
+        formatMenu.addItem(makeMenuItem(title: "Heading", action: #selector(PipTextView.toggleHeadingAction(_:)), shortcut: .heading))
+        formatMenu.addItem(makeMenuItem(title: "Inline Code", action: #selector(PipTextView.toggleCodeAction(_:)), shortcut: .inlineCode))
         formatMenu.addItem(.separator())
-        formatMenu.addItem(withTitle: "Add / Edit Link…", action: #selector(PipTextView.insertLinkAction(_:)), keyEquivalent: "k")
+        formatMenu.addItem(makeMenuItem(title: "Add / Edit Link…", action: #selector(PipTextView.insertLinkAction(_:)), shortcut: .insertLink))
         formatMenuItem.submenu = formatMenu
         mainMenu.addItem(formatMenuItem)
 
         NSApp.mainMenu = mainMenu
+    }
+
+    private func makeMenuItem(title: String, action: Selector, shortcut: EditorShortcutAction) -> NSMenuItem {
+        let combo = preferences.combo(for: shortcut)
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: combo.menuKeyEquivalent)
+        item.keyEquivalentModifierMask = combo.modifierFlags
+        return item
     }
 
     @objc private func menuOpenSettings() {
