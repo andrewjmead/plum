@@ -34,8 +34,11 @@ public final class ShortcutRecorderCoordinator: ObservableObject {
     }
 }
 
-/// Interactive macOS hotkey recorder control that automatically cancels recording
-/// when clicking elsewhere, switching focus, leaving the window, or pressing Escape.
+/// Interactive macOS hotkey recorder control with:
+/// - Reset button placed to the LEFT of the input so all shortcut fields stay strictly right-aligned
+/// - Properly sized circular 24×24 reset target with matching circular focus ring
+/// - Matching continuous rounded focus ring around the shortcut field (never a square focus box)
+/// - Automatic cancel when clicking elsewhere, switching focus, leaving the window, or pressing Escape/Tab
 public struct ShortcutRecorderButton: View {
     @Binding var combo: KeyCombo
     let defaultCombo: KeyCombo
@@ -43,9 +46,13 @@ public struct ShortcutRecorderButton: View {
 
     @State private var recorderID = UUID()
     @State private var isHovered = false
+    @State private var isResetHovered = false
     @State private var keyMonitor: Any?
     @State private var mouseMonitor: Any?
     @State private var notificationTokens: [NSObjectProtocol] = []
+
+    @FocusState private var isRecorderFocused: Bool
+    @FocusState private var isResetFocused: Bool
 
     private var isRecording: Bool {
         coordinator.activeRecorderID == recorderID
@@ -63,11 +70,39 @@ public struct ShortcutRecorderButton: View {
 
     public var body: some View {
         HStack(spacing: 6) {
+            if combo != defaultCombo {
+                Button(action: {
+                    stopRecording()
+                    combo = defaultCombo
+                }) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(isResetHovered ? Color.primary : Color.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            Circle()
+                                .fill(isResetHovered ? Color.primary.opacity(0.08) : Color.clear)
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: isResetFocused ? 2.5 : 0)
+                        )
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .focused($isResetFocused)
+                .onHover { hovering in
+                    isResetHovered = hovering
+                }
+                .help("Reset to default (\(defaultCombo.displayString))")
+            }
+
             Button(action: toggleRecording) {
                 Text(isRecording ? "Press shortcut…" : combo.displayString)
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(isRecording ? Color.accentColor : Color.primary)
-                    .frame(minWidth: 108)
+                    .frame(minWidth: 112)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(
@@ -76,30 +111,36 @@ public struct ShortcutRecorderButton: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(isRecording ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: 1)
+                            .strokeBorder(
+                                isRecording ? Color.accentColor : Color(nsColor: .separatorColor),
+                                lineWidth: 1
+                            )
                     )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(
+                                Color.accentColor.opacity((isRecorderFocused || isRecording) ? 0.60 : 0),
+                                lineWidth: 2.5
+                            )
+                            .padding(-1)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .focused($isRecorderFocused)
             .onHover { hovering in
                 isHovered = hovering
-            }
-
-            if combo != defaultCombo {
-                Button(action: {
-                    stopRecording()
-                    combo = defaultCombo
-                }) {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Reset to default (\(defaultCombo.displayString))")
             }
         }
         .onChange(of: coordinator.activeRecorderID) { _, newValue in
             if newValue != recorderID {
                 teardownMonitors()
+            }
+        }
+        .onChange(of: isRecorderFocused) { _, focused in
+            if !focused && isRecording {
+                stopRecording()
             }
         }
         .onDisappear {
@@ -111,6 +152,7 @@ public struct ShortcutRecorderButton: View {
         if isRecording {
             stopRecording()
         } else {
+            isRecorderFocused = true
             startRecording()
         }
     }
@@ -120,7 +162,7 @@ public struct ShortcutRecorderButton: View {
         teardownMonitors()
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            // Escape or Tab cancels recording and returns to the existing shortcut cleanly.
+            // Escape or bare Tab cancels recording and returns to the existing shortcut cleanly.
             if event.keyCode == UInt16(kVK_Escape) || (event.keyCode == UInt16(kVK_Tab) && event.modifierFlags.intersection([.command, .option, .control]).isEmpty) {
                 stopRecording()
                 return nil
