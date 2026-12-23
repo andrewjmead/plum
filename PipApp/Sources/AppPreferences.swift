@@ -331,6 +331,26 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// How far a note can scroll past its last line.
+public enum VirtualSpace: String, CaseIterable, Identifiable, Codable {
+    /// The last line stops just above the dock.
+    case none
+    /// The last line can reach the middle of the window.
+    case half
+    /// The last line can reach the top of the window.
+    case full
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .none: return "None"
+        case .half: return "Half"
+        case .full: return "Full"
+        }
+    }
+}
+
 public enum FontChoice: String, CaseIterable, Identifiable, Codable {
     case system
     case rounded
@@ -391,6 +411,8 @@ public final class AppPreferences: ObservableObject {
         static let fontSize = "pip.fontSize"
         static let smartBullets = "pip.smartBullets"
         static let showScrollFade = "pip.showScrollFade"
+        static let virtualSpace = "pip.virtualSpace"
+        /// The on/off switch this setting used to be; read once to carry the choice over.
         static let virtualSpaceEnabled = "pip.virtualSpaceEnabled"
         static let crossfadeNotes = "pip.crossfadeNotes"
         static let toggleWindowHotkey = "pip.hotkey.toggleWindow"
@@ -436,8 +458,8 @@ public final class AppPreferences: ObservableObject {
         didSet { defaults.set(showScrollFade, forKey: Keys.showScrollFade) }
     }
 
-    @Published public var virtualSpaceEnabled: Bool {
-        didSet { defaults.set(virtualSpaceEnabled, forKey: Keys.virtualSpaceEnabled) }
+    @Published public var virtualSpace: VirtualSpace {
+        didSet { defaults.set(virtualSpace.rawValue, forKey: Keys.virtualSpace) }
     }
 
     @Published public var crossfadeNotes: Bool {
@@ -551,7 +573,13 @@ public final class AppPreferences: ObservableObject {
             self.showScrollFade = true
         }
 
-        self.virtualSpaceEnabled = defaults.bool(forKey: Keys.virtualSpaceEnabled)
+        if let rawVirtualSpace = defaults.string(forKey: Keys.virtualSpace),
+           let mode = VirtualSpace(rawValue: rawVirtualSpace) {
+            self.virtualSpace = mode
+        } else {
+            // Before the Half option, this setting was an on/off switch.
+            self.virtualSpace = defaults.bool(forKey: Keys.virtualSpaceEnabled) ? .full : .none
+        }
 
         if defaults.object(forKey: Keys.crossfadeNotes) != nil {
             self.crossfadeNotes = defaults.bool(forKey: Keys.crossfadeNotes)

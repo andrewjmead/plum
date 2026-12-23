@@ -181,6 +181,44 @@ public enum RichTextBridge {
         textStorage.endEditing()
     }
 
+    /// Takes the heading style off every line break in the lines `range` touches, the live
+    /// editor's side of the rule `RichTextDocument.normalized()` applies to saved notes.
+    /// Pressing Return at the start of a heading line, for one, inserts a break typed as a heading.
+    public static func removeHeadingFromLineBreaks(
+        in textStorage: NSTextStorage,
+        range: NSRange,
+        colors: NoteThemeColors,
+        fontChoice: FontChoice,
+        fontSize: CGFloat
+    ) {
+        let text = textStorage.mutableString
+        guard text.length > 0, range.location <= text.length else { return }
+
+        let lines = text.paragraphRange(for: NSRange(location: range.location, length: min(range.length, text.length - range.location)))
+        var remaining = lines
+        while remaining.length > 0 {
+            let lineBreak = text.rangeOfCharacter(from: .newlines, options: [], range: remaining)
+            guard lineBreak.location != NSNotFound else { break }
+
+            let attrs = textStorage.attributes(at: lineBreak.location, effectiveRange: nil)
+            var styles = extractStyles(from: attrs)
+            if styles.contains(.heading) {
+                styles.remove(.heading)
+                let plain = attributes(
+                    for: styles,
+                    link: extractLink(from: attrs),
+                    colors: colors,
+                    fontChoice: fontChoice,
+                    fontSize: fontSize
+                )
+                textStorage.setAttributes(plain, range: lineBreak)
+            }
+
+            let next = NSMaxRange(lineBreak)
+            remaining = NSRange(location: next, length: NSMaxRange(lines) - next)
+        }
+    }
+
     public static func extractStyles(from attrs: [NSAttributedString.Key: Any]) -> TextStyleFlags {
         if let raw = attrs[.pipStyleFlags] as? UInt16 {
             return TextStyleFlags(rawValue: raw)

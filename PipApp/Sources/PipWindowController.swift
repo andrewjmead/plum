@@ -200,6 +200,10 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private var scrollViews: [PipScrollView] = []
     private var textViews: [PipTextView] = []
 
+    /// Notes edited since the repository last received their text.
+    private var slotsWithUncommittedEdits: Set<Int> = []
+    private var commitTask: Task<Void, Never>?
+
     private var cancellables: Set<AnyCancellable> = []
     private weak var previousFrontmostApp: NSRunningApplication?
     private var lastAppResignedAt: Date = .distantPast
@@ -222,7 +226,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bindObservers()
         applyWindowAppearance(preferences.appearanceMode)
         applyFloatingLevel(preferences.isFloating)
-        updateVirtualSpace(preferences.virtualSpaceEnabled)
+        updateVirtualSpace(preferences.virtualSpace)
         updateFadeVisibility(preferences.showScrollFade)
         selectNote(at: preferences.selectedNoteIndex, focusEditor: false)
     }
@@ -441,10 +445,10 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             }
             .store(in: &cancellables)
 
-        preferences.$virtualSpaceEnabled
+        preferences.$virtualSpace
             .removeDuplicates()
-            .sink { [weak self] enabled in
-                self?.updateVirtualSpace(enabled)
+            .sink { [weak self] mode in
+                self?.updateVirtualSpace(mode)
             }
             .store(in: &cancellables)
 
@@ -471,14 +475,19 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     private func updateFadeVisibility(_ visible: Bool) {
         fadeViews.forEach { $0.isHidden = !visible }
-        updateVirtualSpace(preferences.virtualSpaceEnabled, fadeVisibleOverride: visible)
+        updateVirtualSpace(preferences.virtualSpace, fadeVisibleOverride: visible)
     }
 
-    private func updateVirtualSpace(_ enabled: Bool, fadeVisibleOverride: Bool? = nil) {
+    private func updateVirtualSpace(_ mode: VirtualSpace, fadeVisibleOverride: Bool? = nil) {
         let fadeOn = fadeVisibleOverride ?? preferences.showScrollFade
         let viewportHeight = max(240, window?.contentView?.bounds.height ?? window?.frame.height ?? 442)
         let normalBottomClearance: CGFloat = fadeOn ? 112 : 72
-        let extraBottom: CGFloat = enabled ? max(normalBottomClearance, viewportHeight - 56) : normalBottomClearance
+        let extraBottom: CGFloat
+        switch mode {
+        case .none: extraBottom = normalBottomClearance
+        case .half: extraBottom = max(normalBottomClearance, viewportHeight / 2)
+        case .full: extraBottom = max(normalBottomClearance, viewportHeight - 56)
+        }
         let safeTop: CGFloat = fadeOn ? 34 : 16
         let safeBottom: CGFloat = normalBottomClearance
 
@@ -489,7 +498,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             textView.extraBottomPadding = extraBottom
             textView.updateDocumentHeight()
 
-            if !enabled, idx < scrollViews.count {
+            // A smaller setting can leave a note scrolled past its new end; pull it back.
+            if idx < scrollViews.count {
                 let scrollView = scrollViews[idx]
                 let maxY = max(0, textView.frame.height - scrollView.bounds.height)
                 let currentOrigin = scrollView.contentView.bounds.origin
@@ -533,6 +543,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     public func sendToBack() {
         guard let window else { return }
+        commitUncommittedEdits()
         lastAppResignedAt = .distantPast
         saveWindowFrame()
         window.orderOut(nil)
@@ -632,6 +643,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     // MARK: - Instant Note Switching
 
     public func selectNote(at index: Int, focusEditor: Bool = true) {
+        commitUncommittedEdits()
         let clamped = max(0, min(NotePalette.slotCount - 1, index))
         let previous = preferences.selectedNoteIndex
         preferences.selectedNoteIndex = clamped
@@ -694,6 +706,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     /// Jumps to the first note with no content, or shakes the window when all seven are used.
     public func selectFirstEmptyNote() {
+        commitUncommittedEdits()
         guard let firstEmpty = repository.notes.first(where: \.isEmpty) else {
             shakeWindow()
             return
@@ -813,7 +826,13 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     public func windowDidResize(_ notification: Notification) {
         saveWindowFrame()
-        updateVirtualSpace(preferences.virtualSpaceEnabled)
+        updateVirtualSpace(preferences.virtualSpace)
+    }
+
+    public func windowDidResignKey(_ notification: Notification) {
+        // Whatever takes the keyboard next, such as Settings and its export, reads the
+        // repository, so it must hold what was typed up to this moment.
+        commitUncommittedEdits()
     }
 
     private func saveWindowFrame() {
@@ -824,13 +843,44 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     // MARK: - PipTextViewCommandDelegate
 
     public func pipTextViewDidChangeContent(_ textView: PipTextView, slotIndex: Int) {
-        let doc = textView.exportDocument()
-        let wasEmpty = repository.note(at: slotIndex).isEmpty
-        repository.updateNote(at: slotIndex, document: doc)
-        let isNowEmpty = doc.isEmpty
-        if wasEmpty != isNowEmpty || !isNowEmpty {
-            refreshChrome()
+        slotsWithUncommittedEdits.insert(slotIndex)
+
+        // The dock shows whether each note is empty, so a change in that goes through at once.
+        // The note's text, which saving, syncing and the dock's tooltip need, waits for a pause
+        // in typing: exporting it costs time in proportion to the note's length.
+        if textView.isBlank != repository.note(at: slotIndex).isEmpty {
+            commitUncommittedEdits()
+        } else {
+            scheduleCommit()
         }
+    }
+
+    // MARK: - Passing Edits to the Repository
+
+    private static let commitDelayNanoseconds: UInt64 = 200_000_000
+
+    private func scheduleCommit() {
+        commitTask?.cancel()
+        commitTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.commitDelayNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.commitUncommittedEdits()
+        }
+    }
+
+    /// Hands every edited note's current text to the repository now. Call this before reading
+    /// notes from the repository or letting it save, so neither sees text from before the
+    /// last few keystrokes.
+    public func commitUncommittedEdits() {
+        commitTask?.cancel()
+        commitTask = nil
+        guard !slotsWithUncommittedEdits.isEmpty else { return }
+
+        for slot in slotsWithUncommittedEdits where textViews.indices.contains(slot) {
+            repository.updateNote(at: slot, document: textViews[slot].exportDocument())
+        }
+        slotsWithUncommittedEdits.removeAll()
+        refreshChrome()
     }
 
     public func pipTextView(_ textView: PipTextView, didRequestSelectSlot index: Int) {

@@ -17,7 +17,7 @@ public protocol PipTextViewCommandDelegate: AnyObject {
 /// Fast, native AppKit rich-text editor tuned for Pip's 7 colored notes.
 /// Keeps all formatting semantic so bold/headings always tint in the active note's palette
 /// and adapt instantaneously to Light/Dark mode and font size changes.
-public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
+public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStorageDelegate {
     public let slotIndex: Int
     public weak var commandDelegate: PipTextViewCommandDelegate?
     public var shortcutResolver: ((NSEvent) -> EditorShortcutAction?)?
@@ -28,7 +28,7 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
     public var smartBulletsEnabled: Bool = true
 
     /// Extra space below the last line of text (clears bottom fade + dock normally,
-    /// or `viewportHeight - 56` when Virtual Space is enabled) without shrinking NSScrollView's scroller track.
+    /// or up to `viewportHeight - 56` with Virtual Space) without shrinking NSScrollView's scroller track.
     public var extraBottomPadding: CGFloat = 112 {
         didSet {
             if abs(extraBottomPadding - oldValue) > 0.5 {
@@ -72,6 +72,7 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
 
         super.init(frame: .zero, textContainer: textContainer)
         layoutManager.delegate = self
+        textStorage.delegate = self
         configureEditor()
         applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, restyleStorage: false)
     }
@@ -304,6 +305,15 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
         return RichTextBridge.document(from: storage)
     }
 
+    /// True when the editor holds nothing but whitespace, matching `RichTextDocument.isEmpty`
+    /// without exporting the note. Stops at the first visible character.
+    public var isBlank: Bool {
+        guard let storage = textStorage else { return true }
+        return storage.mutableString.rangeOfCharacter(from: Self.visibleCharacters).location == NSNotFound
+    }
+
+    private static let visibleCharacters = CharacterSet.whitespacesAndNewlines.inverted
+
     public override func didChangeText() {
         super.didChangeText()
         updateDocumentHeight()
@@ -315,6 +325,10 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
     // MARK: - Formatting Actions
 
     public func toggleStyleFlag(_ flag: TextStyleFlags) {
+        if flag == .heading {
+            toggleHeading()
+            return
+        }
         guard let storage = textStorage else { return }
         let range = selectedRange()
 
@@ -377,6 +391,110 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
         }
         storage.endEditing()
         didChangeText()
+    }
+
+    /// Toggles the heading style for every line the selection touches. A heading is a style of
+    /// a whole line, so a caret anywhere on a line is enough to switch that line.
+    public func toggleHeading() {
+        guard let storage = textStorage else { return }
+        let text = storage.mutableString
+        let lines = text.paragraphRange(for: selectedRange())
+
+        // The text of each touched line, without its line break. An empty line has none.
+        var lineTexts: [NSRange] = []
+        text.enumerateSubstrings(in: lines, options: [.byParagraphs, .substringNotRequired]) { _, lineText, _, _ in
+            if lineText.length > 0 {
+                lineTexts.append(lineText)
+            }
+        }
+
+        var typingStyles = RichTextBridge.extractStyles(from: typingAttributes)
+        let typingLink = RichTextBridge.extractLink(from: typingAttributes)
+
+        // An empty line has nothing to restyle yet, so the text typed next takes the style.
+        var makeHeading = !typingStyles.contains(.heading)
+        if !lineTexts.isEmpty {
+            var isAllHeading = true
+            for lineText in lineTexts where isAllHeading {
+                storage.enumerateAttributes(in: lineText, options: []) { attrs, _, stop in
+                    if !RichTextBridge.extractStyles(from: attrs).contains(.heading) {
+                        isAllHeading = false
+                        stop.pointee = true
+                    }
+                }
+            }
+            makeHeading = !isAllHeading
+
+            guard shouldChangeText(in: lines, replacementString: nil) else { return }
+            var updates: [(NSRange, TextStyleFlags, String?)] = []
+            for lineText in lineTexts {
+                storage.enumerateAttributes(in: lineText, options: []) { attrs, subRange, _ in
+                    var styles = RichTextBridge.extractStyles(from: attrs)
+                    if makeHeading {
+                        styles.insert(.heading)
+                        styles.remove(.code)
+                    } else {
+                        styles.remove(.heading)
+                    }
+                    updates.append((subRange, styles, RichTextBridge.extractLink(from: attrs)))
+                }
+            }
+
+            storage.beginEditing()
+            for (subRange, styles, link) in updates {
+                let newAttrs = RichTextBridge.attributes(
+                    for: styles,
+                    link: link,
+                    colors: themeColors,
+                    fontChoice: fontChoice,
+                    fontSize: editorFontSize
+                )
+                storage.setAttributes(newAttrs, range: subRange)
+            }
+            storage.endEditing()
+            didChangeText()
+        }
+
+        // Text typed next matches the line's new style.
+        if makeHeading {
+            typingStyles.insert(.heading)
+            typingStyles.remove(.code)
+        } else {
+            typingStyles.remove(.heading)
+        }
+        typingAttributes = RichTextBridge.attributes(
+            for: typingStyles,
+            link: typingLink,
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
+    }
+
+    /// True when the caret sits on a line with no text.
+    private var caretIsOnEmptyLine: Bool {
+        guard let text = textStorage?.mutableString else { return true }
+        let caret = selectedRange().location
+        let lineStart = text.paragraphRange(for: NSRange(location: min(caret, text.length), length: 0)).location
+        guard lineStart < text.length else { return true }
+        return CharacterSet.newlines.contains(UnicodeScalar(text.character(at: lineStart)) ?? " ")
+    }
+
+    // MARK: - NSTextStorageDelegate
+
+    public func textStorage(
+        _ textStorage: NSTextStorage,
+        didProcessEditing editedMask: NSTextStorageEditActions,
+        range editedRange: NSRange,
+        changeInLength delta: Int
+    ) {
+        RichTextBridge.removeHeadingFromLineBreaks(
+            in: textStorage,
+            range: editedRange,
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
     }
 
     public func promptForLink() {
@@ -589,10 +707,12 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
             }
         }
 
-        // On newline, reset heading style back to clean body text automatically.
+        // A heading does not carry over to a new line: after Return at the end of a heading,
+        // typing continues as body text. Return in the middle or at the start of a heading
+        // leaves the caret on heading text, which keeps its style.
         let currentStyles = RichTextBridge.extractStyles(from: typingAttributes)
         super.insertNewline(sender)
-        if currentStyles.contains(.heading) {
+        if currentStyles.contains(.heading), caretIsOnEmptyLine {
             typingAttributes = RichTextBridge.attributes(
                 for: [],
                 colors: themeColors,

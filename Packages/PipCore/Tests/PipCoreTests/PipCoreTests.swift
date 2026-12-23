@@ -33,6 +33,26 @@ final class PipCoreTests: XCTestCase {
         XCTAssertEqual(normalized.spans[1], FormatSpan(location: 6, length: 5, styles: [.italic], link: "https://example.com"))
     }
 
+    func testNormalizationKeepsHeadingsOffLineBreaks() {
+        // The empty line above "Title" must not be a heading itself.
+        let leadingBreak = RichTextDocument(
+            plainText: "\nTitle\nbody",
+            spans: [FormatSpan(location: 0, length: 6, styles: [.heading])]
+        )
+        XCTAssertEqual(leadingBreak.normalized().spans, [FormatSpan(location: 1, length: 5, styles: [.heading])])
+
+        // Other styles and text after the break keep what they had.
+        let acrossLines = RichTextDocument(
+            plainText: "One\nTwo",
+            spans: [FormatSpan(location: 0, length: 7, styles: [.heading, .bold])]
+        )
+        XCTAssertEqual(acrossLines.normalized().spans, [
+            FormatSpan(location: 0, length: 3, styles: [.heading, .bold]),
+            FormatSpan(location: 3, length: 1, styles: [.bold]),
+            FormatSpan(location: 4, length: 3, styles: [.heading, .bold])
+        ])
+    }
+
     func testRichTextDocumentMarkdownExport() {
         let doc = RichTextDocument(
             plainText: "People\n\nEli - California",
@@ -65,6 +85,34 @@ final class PipCoreTests: XCTestCase {
         XCTAssertEqual(loaded[6].document.plainText, "People\nEli")
         XCTAssertEqual(loaded[6].document.spans.count, 1)
         XCTAssertEqual(loaded[6].version, 3)
+    }
+
+    func testBackupKeepsNotesFromBeforeTheSessionsFirstSave() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        func notes(_ text: String) -> [NoteRecord] {
+            var notes = NoteRecord.defaultCollection()
+            notes[0].document = RichTextDocument(plainText: text)
+            return notes
+        }
+
+        try await LocalNoteStore(baseDirectory: tempDir).saveNotes(notes("last session"))
+
+        let session = LocalNoteStore(baseDirectory: tempDir)
+        try await session.saveNotes(notes("first edit"))
+        try await session.saveNotes(notes("second edit"))
+
+        // With notes.json gone, loading falls back to the backup.
+        try FileManager.default.removeItem(at: tempDir.appendingPathComponent("notes.json"))
+        let recovered = await LocalNoteStore(baseDirectory: tempDir).loadNotes()
+        XCTAssertEqual(recovered[0].document.plainText, "last session")
+    }
+
+    func testDocumentIsEmptyWhenItHoldsOnlyWhitespace() {
+        XCTAssertTrue(RichTextDocument(plainText: "").isEmpty)
+        XCTAssertTrue(RichTextDocument(plainText: " \n\t\n ").isEmpty)
+        XCTAssertFalse(RichTextDocument(plainText: " \n x \n").isEmpty)
     }
 
     @MainActor

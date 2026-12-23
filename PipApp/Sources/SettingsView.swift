@@ -89,14 +89,19 @@ public struct SettingsView: View {
                     }
                 }
 
-                Toggle(isOn: $preferences.virtualSpaceEnabled) {
+                Picker(selection: $preferences.virtualSpace) {
+                    ForEach(VirtualSpace.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Virtual Space")
-                        Text("Scroll past the end so the bottom of a note can reach the top of the window")
+                        Text("Scroll past the end so a note's last line can reach the middle or the top of the window")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
+                .pickerStyle(.segmented)
 
                 Toggle(isOn: $preferences.crossfadeNotes) {
                     VStack(alignment: .leading, spacing: 2) {

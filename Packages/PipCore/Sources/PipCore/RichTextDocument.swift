@@ -50,8 +50,10 @@ public struct RichTextDocument: Codable, Equatable, Sendable {
 
     public static let empty = RichTextDocument(plainText: "", spans: [])
 
+    /// True when the note holds nothing but whitespace. Stops at the first visible character,
+    /// so asking costs the same for a long note as for a short one.
     public var isEmpty: Bool {
-        plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        plainText.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains)
     }
 
     public var utf16Length: Int {
@@ -88,15 +90,17 @@ public struct RichTextDocument: Codable, Equatable, Sendable {
             guard len > 0 else { return nil }
             let cleanedLink = (span.link?.isEmpty == true) ? nil : span.link
             return FormatSpan(location: start, length: len, styles: span.styles, link: cleanedLink)
-        }.sorted { lhs, rhs in
+        }
+
+        let sorted = Self.removingHeadingFromLineBreaks(in: valid, of: plainText).sorted { lhs, rhs in
             if lhs.location != rhs.location { return lhs.location < rhs.location }
             return lhs.length < rhs.length
         }
 
         var merged: [FormatSpan] = []
-        merged.reserveCapacity(valid.count)
+        merged.reserveCapacity(sorted.count)
 
-        for span in valid {
+        for span in sorted {
             if let last = merged.last,
                last.endLocation == span.location,
                last.styles == span.styles,
@@ -108,6 +112,46 @@ public struct RichTextDocument: Codable, Equatable, Sendable {
         }
 
         return RichTextDocument(plainText: plainText, spans: merged)
+    }
+
+    /// The UTF-16 units that end a line.
+    private static let lineBreakUnits: Set<UInt16> = [0x000A, 0x000D, 0x0085, 0x2028, 0x2029]
+
+    /// Cuts every heading span so that it covers text only. A heading is a style of a line's
+    /// text; a heading-styled line break left alone on an empty line would hold that line at
+    /// heading height, with no text to select and un-style.
+    private static func removingHeadingFromLineBreaks(in spans: [FormatSpan], of text: String) -> [FormatSpan] {
+        guard spans.contains(where: { $0.styles.contains(.heading) }) else { return spans }
+        let units = Array(text.utf16)
+
+        var result: [FormatSpan] = []
+        result.reserveCapacity(spans.count)
+        for span in spans {
+            guard span.styles.contains(.heading) else {
+                result.append(span)
+                continue
+            }
+
+            // Walk the span as runs of text and runs of line breaks.
+            var runStart = span.location
+            while runStart < span.endLocation {
+                let isLineBreakRun = lineBreakUnits.contains(units[runStart])
+                var runEnd = runStart + 1
+                while runEnd < span.endLocation, lineBreakUnits.contains(units[runEnd]) == isLineBreakRun {
+                    runEnd += 1
+                }
+
+                var run = FormatSpan(location: runStart, length: runEnd - runStart, styles: span.styles, link: span.link)
+                if isLineBreakRun {
+                    run.styles.remove(.heading)
+                }
+                if !run.isEmptyStyling {
+                    result.append(run)
+                }
+                runStart = runEnd
+            }
+        }
+        return result
     }
 
     /// Exports the rich text document as clean Markdown for backups or sharing.

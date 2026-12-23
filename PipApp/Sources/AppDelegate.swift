@@ -57,6 +57,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        windowController?.commitUncommittedEdits()
         repository.flushPendingSavesSynchronously()
     }
 
@@ -130,7 +131,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu(title: "Pip")
         appMenu.addItem(withTitle: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide Pip", action: #selector(menuHidePip), keyEquivalent: "w")
+        appMenu.addItem(withTitle: "Close Window", action: #selector(menuCloseWindow), keyEquivalent: "w")
         appMenu.addItem(withTitle: "Quit Pip", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
@@ -182,7 +183,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         openSettings()
     }
 
-    @objc private func menuHidePip() {
-        windowController?.sendToBack()
+    /// ⌘W closes whichever window has focus: Settings closes, the note window hides.
+    @objc private func menuCloseWindow() {
+        if let keyWindow = NSApp.keyWindow, keyWindow !== windowController?.window {
+            keyWindow.performClose(nil)
+        } else {
+            windowController?.sendToBack()
+        }
     }
 }
