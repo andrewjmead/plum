@@ -31,6 +31,9 @@ public struct NoteThemeColors: Equatable, Sendable {
     public let linkText: PipColor
     public let selectionTint: PipColor
     public let dotColor: PipColor
+    public let caretColor: PipColor
+    public let glassIconTint: PipColor
+    public let glassShadowTint: PipColor
 
     public init(
         headerBackground: PipColor,
@@ -41,7 +44,10 @@ public struct NoteThemeColors: Equatable, Sendable {
         accentText: PipColor,
         linkText: PipColor,
         selectionTint: PipColor,
-        dotColor: PipColor
+        dotColor: PipColor,
+        caretColor: PipColor,
+        glassIconTint: PipColor,
+        glassShadowTint: PipColor
     ) {
         self.headerBackground = headerBackground
         self.headerBorder = headerBorder
@@ -52,6 +58,9 @@ public struct NoteThemeColors: Equatable, Sendable {
         self.linkText = linkText
         self.selectionTint = selectionTint
         self.dotColor = dotColor
+        self.caretColor = caretColor
+        self.glassIconTint = glassIconTint
+        self.glassShadowTint = glassShadowTint
     }
 }
 
@@ -75,203 +84,245 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
         return all[clamped]
     }
 
-    /// Seven curated, cohesive color palettes where the header uses a rich darker accent
-    /// and the canvas stays clean, soft, and comfortable for long reading/writing.
+    /// Seven curated Liquid Glass note palettes (Amber, Coral, Tangerine, Rose, Indigo, Sky, Sage)
+    /// with luminous translucent canvas tints, crisp body ink, rich accent bold text, and harmonized glass tones.
     public static let all: [NotePalette] = [
-        // 1. Amber / Gold
+        // 1. Amber
         NotePalette(
             index: 0,
             name: "Amber",
-            dotSwatch: PipColor(hex: 0xF2B93B),
+            dotSwatch: PipColor(hex: 0xEBB526),
             light: NoteThemeColors(
                 headerBackground: PipColor(hex: 0xAD7816),
                 headerBorder: PipColor(hex: 0x946510),
                 headerForeground: PipColor(hex: 0xFFFDF8),
-                canvasBackground: PipColor(hex: 0xFCF9F0),
-                bodyText: PipColor(hex: 0x1F1E1A),
-                accentText: PipColor(hex: 0x8C5D08),
-                linkText: PipColor(hex: 0x9A6605),
-                selectionTint: PipColor(hex: 0xE8B949, alpha: 0.28),
-                dotColor: PipColor(hex: 0xF5C249)
+                canvasBackground: PipColor(hex: 0xFFFAE8),
+                bodyText: PipColor(hex: 0x2E2A1F),
+                accentText: PipColor(hex: 0x9A7008),
+                linkText: PipColor(hex: 0x9A7008),
+                selectionTint: PipColor(hex: 0xEBB526, alpha: 0.28),
+                dotColor: PipColor(hex: 0xEBB526),
+                caretColor: PipColor(hex: 0xE0AA12),
+                glassIconTint: PipColor(hex: 0x6E5A22),
+                glassShadowTint: PipColor(hex: 0x785A0A)
             ),
             dark: NoteThemeColors(
                 headerBackground: PipColor(hex: 0x5C400D),
                 headerBorder: PipColor(hex: 0x453009),
                 headerForeground: PipColor(hex: 0xFAF3E3),
-                canvasBackground: PipColor(hex: 0x1C1A15),
-                bodyText: PipColor(hex: 0xECEAE4),
-                accentText: PipColor(hex: 0xF0BE59),
-                linkText: PipColor(hex: 0xF5CB71),
-                selectionTint: PipColor(hex: 0xE6B349, alpha: 0.30),
-                dotColor: PipColor(hex: 0xF5C249)
+                canvasBackground: PipColor(hex: 0x1D1A13),
+                bodyText: PipColor(hex: 0xF0ECE2),
+                accentText: PipColor(hex: 0xF2C249),
+                linkText: PipColor(hex: 0xF5CE6B),
+                selectionTint: PipColor(hex: 0xEBB526, alpha: 0.30),
+                dotColor: PipColor(hex: 0xEBB526),
+                caretColor: PipColor(hex: 0xF2C249),
+                glassIconTint: PipColor(hex: 0xE2CFA0),
+                glassShadowTint: PipColor(hex: 0x000000)
             )
         ),
-        // 2. Coral / Terracotta
+        // 2. Coral
         NotePalette(
             index: 1,
             name: "Coral",
-            dotSwatch: PipColor(hex: 0xF06A54),
+            dotSwatch: PipColor(hex: 0xE5574A),
             light: NoteThemeColors(
                 headerBackground: PipColor(hex: 0xB34937),
                 headerBorder: PipColor(hex: 0x993B2C),
                 headerForeground: PipColor(hex: 0xFFFBF9),
-                canvasBackground: PipColor(hex: 0xFDF6F4),
-                bodyText: PipColor(hex: 0x211C1B),
-                accentText: PipColor(hex: 0x963626),
-                linkText: PipColor(hex: 0xA83D2B),
-                selectionTint: PipColor(hex: 0xEB725E, alpha: 0.25),
-                dotColor: PipColor(hex: 0xF2735E)
+                canvasBackground: PipColor(hex: 0xFFF3F1),
+                bodyText: PipColor(hex: 0x2D2221),
+                accentText: PipColor(hex: 0xB53A2E),
+                linkText: PipColor(hex: 0xB53A2E),
+                selectionTint: PipColor(hex: 0xE5574A, alpha: 0.24),
+                dotColor: PipColor(hex: 0xE5574A),
+                caretColor: PipColor(hex: 0xE5574A),
+                glassIconTint: PipColor(hex: 0x753B36),
+                glassShadowTint: PipColor(hex: 0x78251C)
             ),
             dark: NoteThemeColors(
                 headerBackground: PipColor(hex: 0x5E261E),
                 headerBorder: PipColor(hex: 0x471B15),
                 headerForeground: PipColor(hex: 0xFCECE9),
-                canvasBackground: PipColor(hex: 0x1E1817),
-                bodyText: PipColor(hex: 0xEFE9E7),
-                accentText: PipColor(hex: 0xF28B79),
-                linkText: PipColor(hex: 0xF7A091),
-                selectionTint: PipColor(hex: 0xEB725E, alpha: 0.30),
-                dotColor: PipColor(hex: 0xF2735E)
+                canvasBackground: PipColor(hex: 0x1E1716),
+                bodyText: PipColor(hex: 0xF1E9E8),
+                accentText: PipColor(hex: 0xF58478),
+                linkText: PipColor(hex: 0xF89D93),
+                selectionTint: PipColor(hex: 0xE5574A, alpha: 0.30),
+                dotColor: PipColor(hex: 0xE5574A),
+                caretColor: PipColor(hex: 0xF58478),
+                glassIconTint: PipColor(hex: 0xE6B9B4),
+                glassShadowTint: PipColor(hex: 0x000000)
             )
         ),
-        // 3. Berry / Rose
+        // 3. Tangerine
         NotePalette(
             index: 2,
-            name: "Berry",
-            dotSwatch: PipColor(hex: 0xDE6298),
+            name: "Tangerine",
+            dotSwatch: PipColor(hex: 0xEF8A3A),
             light: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x993C66),
-                headerBorder: PipColor(hex: 0x802E53),
-                headerForeground: PipColor(hex: 0xFFF9FC),
-                canvasBackground: PipColor(hex: 0xFCF5F8),
-                bodyText: PipColor(hex: 0x211B1E),
-                accentText: PipColor(hex: 0x802A51),
-                linkText: PipColor(hex: 0x94325F),
-                selectionTint: PipColor(hex: 0xDF6D9E, alpha: 0.25),
-                dotColor: PipColor(hex: 0xE670A3)
+                headerBackground: PipColor(hex: 0xB85F19),
+                headerBorder: PipColor(hex: 0x9C4E12),
+                headerForeground: PipColor(hex: 0xFFFBF6),
+                canvasBackground: PipColor(hex: 0xFFF6EC),
+                bodyText: PipColor(hex: 0x2E261E),
+                accentText: PipColor(hex: 0xB35A12),
+                linkText: PipColor(hex: 0xB35A12),
+                selectionTint: PipColor(hex: 0xEF8A3A, alpha: 0.26),
+                dotColor: PipColor(hex: 0xEF8A3A),
+                caretColor: PipColor(hex: 0xEB832E),
+                glassIconTint: PipColor(hex: 0x754C29),
+                glassShadowTint: PipColor(hex: 0x7A4212)
             ),
             dark: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x542038),
-                headerBorder: PipColor(hex: 0x3E1629),
-                headerForeground: PipColor(hex: 0xFAEBF2),
-                canvasBackground: PipColor(hex: 0x1D171A),
-                bodyText: PipColor(hex: 0xEFE9EC),
-                accentText: PipColor(hex: 0xEB8CB5),
-                linkText: PipColor(hex: 0xF2A2C5),
-                selectionTint: PipColor(hex: 0xDF6D9E, alpha: 0.30),
-                dotColor: PipColor(hex: 0xE670A3)
+                headerBackground: PipColor(hex: 0x5E3210),
+                headerBorder: PipColor(hex: 0x47250B),
+                headerForeground: PipColor(hex: 0xFCEEE0),
+                canvasBackground: PipColor(hex: 0x1E1914),
+                bodyText: PipColor(hex: 0xF0EAE4),
+                accentText: PipColor(hex: 0xF7A763),
+                linkText: PipColor(hex: 0xFABB82),
+                selectionTint: PipColor(hex: 0xEF8A3A, alpha: 0.30),
+                dotColor: PipColor(hex: 0xEF8A3A),
+                caretColor: PipColor(hex: 0xF7A763),
+                glassIconTint: PipColor(hex: 0xE6C6A8),
+                glassShadowTint: PipColor(hex: 0x000000)
             )
         ),
-        // 4. Indigo / Slate Violet
+        // 4. Rose
         NotePalette(
             index: 3,
-            name: "Indigo",
-            dotSwatch: PipColor(hex: 0x8B84E8),
+            name: "Rose",
+            dotSwatch: PipColor(hex: 0xD76AA4),
             light: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x54509B),
-                headerBorder: PipColor(hex: 0x433F82),
-                headerForeground: PipColor(hex: 0xFAF9FF),
-                canvasBackground: PipColor(hex: 0xF6F6FC),
-                bodyText: PipColor(hex: 0x1C1C22),
-                accentText: PipColor(hex: 0x433E87),
-                linkText: PipColor(hex: 0x504BA0),
-                selectionTint: PipColor(hex: 0x8881E0, alpha: 0.25),
-                dotColor: PipColor(hex: 0x9690EB)
+                headerBackground: PipColor(hex: 0x993C6E),
+                headerBorder: PipColor(hex: 0x802E5A),
+                headerForeground: PipColor(hex: 0xFFF9FC),
+                canvasBackground: PipColor(hex: 0xFEF3F8),
+                bodyText: PipColor(hex: 0x2D2127),
+                accentText: PipColor(hex: 0xA33672),
+                linkText: PipColor(hex: 0xA33672),
+                selectionTint: PipColor(hex: 0xD76AA4, alpha: 0.24),
+                dotColor: PipColor(hex: 0xD76AA4),
+                caretColor: PipColor(hex: 0xD76AA4),
+                glassIconTint: PipColor(hex: 0x703957),
+                glassShadowTint: PipColor(hex: 0x70224C)
             ),
             dark: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x2F2C59),
-                headerBorder: PipColor(hex: 0x222042),
-                headerForeground: PipColor(hex: 0xECEBFA),
-                canvasBackground: PipColor(hex: 0x18181F),
-                bodyText: PipColor(hex: 0xEAEAF0),
-                accentText: PipColor(hex: 0xA9A4F2),
-                linkText: PipColor(hex: 0xBCB8F7),
-                selectionTint: PipColor(hex: 0x8881E0, alpha: 0.32),
-                dotColor: PipColor(hex: 0x9690EB)
+                headerBackground: PipColor(hex: 0x54203C),
+                headerBorder: PipColor(hex: 0x3E162B),
+                headerForeground: PipColor(hex: 0xFAEBF3),
+                canvasBackground: PipColor(hex: 0x1D171B),
+                bodyText: PipColor(hex: 0xF0E8ED),
+                accentText: PipColor(hex: 0xED8EC0),
+                linkText: PipColor(hex: 0xF4A6CF),
+                selectionTint: PipColor(hex: 0xD76AA4, alpha: 0.30),
+                dotColor: PipColor(hex: 0xD76AA4),
+                caretColor: PipColor(hex: 0xED8EC0),
+                glassIconTint: PipColor(hex: 0xE2B8CF),
+                glassShadowTint: PipColor(hex: 0x000000)
             )
         ),
-        // 5. Ocean / Cerulean
+        // 5. Indigo
         NotePalette(
             index: 4,
-            name: "Ocean",
-            dotSwatch: PipColor(hex: 0x55A8E0),
+            name: "Indigo",
+            dotSwatch: PipColor(hex: 0x8B72D4),
             light: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x2A6B96),
-                headerBorder: PipColor(hex: 0x20577C),
-                headerForeground: PipColor(hex: 0xF7FBFF),
-                canvasBackground: PipColor(hex: 0xF3F8FC),
-                bodyText: PipColor(hex: 0x1A1E22),
-                accentText: PipColor(hex: 0x1F567A),
-                linkText: PipColor(hex: 0x246794),
-                selectionTint: PipColor(hex: 0x55A6DB, alpha: 0.25),
-                dotColor: PipColor(hex: 0x62B1E6)
+                headerBackground: PipColor(hex: 0x59459E),
+                headerBorder: PipColor(hex: 0x473682),
+                headerForeground: PipColor(hex: 0xFAF9FF),
+                canvasBackground: PipColor(hex: 0xF6F3FE),
+                bodyText: PipColor(hex: 0x24212F),
+                accentText: PipColor(hex: 0x5E47AD),
+                linkText: PipColor(hex: 0x5E47AD),
+                selectionTint: PipColor(hex: 0x8B72D4, alpha: 0.24),
+                dotColor: PipColor(hex: 0x8B72D4),
+                caretColor: PipColor(hex: 0x8B72D4),
+                glassIconTint: PipColor(hex: 0x4D4175),
+                glassShadowTint: PipColor(hex: 0x3C2C73)
             ),
             dark: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x193D57),
-                headerBorder: PipColor(hex: 0x112C40),
-                headerForeground: PipColor(hex: 0xE8F3FA),
-                canvasBackground: PipColor(hex: 0x161B1F),
-                bodyText: PipColor(hex: 0xE8EDF0),
-                accentText: PipColor(hex: 0x7BC0ED),
-                linkText: PipColor(hex: 0x94CEF2),
-                selectionTint: PipColor(hex: 0x55A6DB, alpha: 0.30),
-                dotColor: PipColor(hex: 0x62B1E6)
+                headerBackground: PipColor(hex: 0x33275C),
+                headerBorder: PipColor(hex: 0x251C45),
+                headerForeground: PipColor(hex: 0xEEEAFA),
+                canvasBackground: PipColor(hex: 0x18171F),
+                bodyText: PipColor(hex: 0xEBE9F2),
+                accentText: PipColor(hex: 0xB19BF0),
+                linkText: PipColor(hex: 0xC4B2F5),
+                selectionTint: PipColor(hex: 0x8B72D4, alpha: 0.32),
+                dotColor: PipColor(hex: 0x8B72D4),
+                caretColor: PipColor(hex: 0xB19BF0),
+                glassIconTint: PipColor(hex: 0xC7BBE8),
+                glassShadowTint: PipColor(hex: 0x000000)
             )
         ),
-        // 6. Teal / Pine
+        // 6. Sky
         NotePalette(
             index: 5,
-            name: "Teal",
-            dotSwatch: PipColor(hex: 0x45BDAF),
+            name: "Sky",
+            dotSwatch: PipColor(hex: 0x4B98DE),
             light: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x23756F),
-                headerBorder: PipColor(hex: 0x1A5E59),
-                headerForeground: PipColor(hex: 0xF7FCFB),
-                canvasBackground: PipColor(hex: 0xF2FAF9),
-                bodyText: PipColor(hex: 0x19201F),
-                accentText: PipColor(hex: 0x175E59),
-                linkText: PipColor(hex: 0x1C706A),
-                selectionTint: PipColor(hex: 0x4AB8AC, alpha: 0.25),
-                dotColor: PipColor(hex: 0x52C7B9)
+                headerBackground: PipColor(hex: 0x266BA6),
+                headerBorder: PipColor(hex: 0x1D5687),
+                headerForeground: PipColor(hex: 0xF7FBFF),
+                canvasBackground: PipColor(hex: 0xF1F7FE),
+                bodyText: PipColor(hex: 0x1F2730),
+                accentText: PipColor(hex: 0x2268A6),
+                linkText: PipColor(hex: 0x2268A6),
+                selectionTint: PipColor(hex: 0x4B98DE, alpha: 0.24),
+                dotColor: PipColor(hex: 0x4B98DE),
+                caretColor: PipColor(hex: 0x4B98DE),
+                glassIconTint: PipColor(hex: 0x325373),
+                glassShadowTint: PipColor(hex: 0x1B466E)
             ),
             dark: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x164542),
-                headerBorder: PipColor(hex: 0x0F3330),
-                headerForeground: PipColor(hex: 0xE6F7F5),
-                canvasBackground: PipColor(hex: 0x151C1B),
-                bodyText: PipColor(hex: 0xE7EFEE),
-                accentText: PipColor(hex: 0x6BD1C5),
-                linkText: PipColor(hex: 0x85DDD3),
-                selectionTint: PipColor(hex: 0x4AB8AC, alpha: 0.30),
-                dotColor: PipColor(hex: 0x52C7B9)
+                headerBackground: PipColor(hex: 0x183E61),
+                headerBorder: PipColor(hex: 0x102D47),
+                headerForeground: PipColor(hex: 0xE8F3FC),
+                canvasBackground: PipColor(hex: 0x151A20),
+                bodyText: PipColor(hex: 0xE8EEF4),
+                accentText: PipColor(hex: 0x7ABCF5),
+                linkText: PipColor(hex: 0x95CCF8),
+                selectionTint: PipColor(hex: 0x4B98DE, alpha: 0.30),
+                dotColor: PipColor(hex: 0x4B98DE),
+                caretColor: PipColor(hex: 0x7ABCF5),
+                glassIconTint: PipColor(hex: 0xB2CEE8),
+                glassShadowTint: PipColor(hex: 0x000000)
             )
         ),
-        // 7. Sage / Moss (matching the classic green note 7 aesthetic)
+        // 7. Sage
         NotePalette(
             index: 6,
             name: "Sage",
-            dotSwatch: PipColor(hex: 0x7BC43F),
+            dotSwatch: PipColor(hex: 0x5AA94B),
             light: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x557330),
-                headerBorder: PipColor(hex: 0x445E24),
-                headerForeground: PipColor(hex: 0xFAFDF6),
-                canvasBackground: PipColor(hex: 0xF7FAF0),
-                bodyText: PipColor(hex: 0x1C1F18),
-                accentText: PipColor(hex: 0x4B6628),
-                linkText: PipColor(hex: 0x55752B),
-                selectionTint: PipColor(hex: 0x7FC242, alpha: 0.26),
-                dotColor: PipColor(hex: 0x85CC47)
+                headerBackground: PipColor(hex: 0x3D7A32),
+                headerBorder: PipColor(hex: 0x306326),
+                headerForeground: PipColor(hex: 0xF7FCF5),
+                canvasBackground: PipColor(hex: 0xF3FAF0),
+                bodyText: PipColor(hex: 0x212B1E),
+                accentText: PipColor(hex: 0x3B7D2E),
+                linkText: PipColor(hex: 0x3B7D2E),
+                selectionTint: PipColor(hex: 0x5AA94B, alpha: 0.25),
+                dotColor: PipColor(hex: 0x5AA94B),
+                caretColor: PipColor(hex: 0x5AA94B),
+                glassIconTint: PipColor(hex: 0x3D6136),
+                glassShadowTint: PipColor(hex: 0x26521E)
             ),
             dark: NoteThemeColors(
-                headerBackground: PipColor(hex: 0x33471C),
-                headerBorder: PipColor(hex: 0x253613),
-                headerForeground: PipColor(hex: 0xEEF7E4),
-                canvasBackground: PipColor(hex: 0x181C15),
-                bodyText: PipColor(hex: 0xEAEFE5),
-                accentText: PipColor(hex: 0xA2D66B),
-                linkText: PipColor(hex: 0xB6E386),
-                selectionTint: PipColor(hex: 0x7FC242, alpha: 0.30),
-                dotColor: PipColor(hex: 0x85CC47)
+                headerBackground: PipColor(hex: 0x244A1E),
+                headerBorder: PipColor(hex: 0x1A3815),
+                headerForeground: PipColor(hex: 0xEBF7E8),
+                canvasBackground: PipColor(hex: 0x161B15),
+                bodyText: PipColor(hex: 0xE9F0E7),
+                accentText: PipColor(hex: 0x8AD67B),
+                linkText: PipColor(hex: 0xA3E396),
+                selectionTint: PipColor(hex: 0x5AA94B, alpha: 0.30),
+                dotColor: PipColor(hex: 0x5AA94B),
+                caretColor: PipColor(hex: 0x8AD67B),
+                glassIconTint: PipColor(hex: 0xB8D9B1),
+                glassShadowTint: PipColor(hex: 0x000000)
             )
         )
     ]

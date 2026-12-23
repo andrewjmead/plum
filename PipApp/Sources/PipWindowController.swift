@@ -3,8 +3,15 @@ import Combine
 import Foundation
 import PipCore
 
-/// Standalone moveable & resizable panel with clean rounded corners, native shadow,
-/// no dock icon, no traffic light buttons, and no footer.
+/// Invisible top drag strip allowing effortless window repositioning even with no visible titlebar.
+private final class WindowDragStripView: NSView {
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
+}
+
+/// Standalone moveable & resizable Liquid Glass panel relying on macOS system window chrome
+/// (native Tahoe/Sequoia corner radius, shadow, and resize handles) with no Dock icon and no header bar.
 public final class PipPanel: NSPanel {
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { true }
@@ -22,10 +29,10 @@ public final class PipPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        isMovableByWindowBackground = false
+        isMovableByWindowBackground = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
-        minSize = NSSize(width: 300, height: 240)
+        minSize = NSSize(width: 340, height: 280)
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
         standardWindowButton(.closeButton)?.isHidden = true
@@ -34,8 +41,11 @@ public final class PipPanel: NSPanel {
     }
 }
 
-/// Manages the standalone Pip window and its 7 pre-warmed `PipTextView` editors
-/// so switching between notes happens instantaneously (<1ms) with preserved scroll, cursor, and undo history.
+/// Manages the standalone Pip window with:
+/// - Full-bleed translucent tinted Liquid Glass canvas (relying on native macOS window corner radius)
+/// - 7 pre-warmed `PipTextView` editors for sub-millisecond note switching
+/// - Soft top & bottom scroll fades
+/// - Centered 40pt floating glass dot dock + aligned 40x40 bottom-right "..." menu (Pin, Settings, Close)
 @MainActor
 public final class PipWindowController: NSWindowController, NSWindowDelegate, PipTextViewCommandDelegate {
     private let repository: NoteRepository
@@ -43,8 +53,14 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private let onOpenSettings: () -> Void
 
     private let rootContainer = NSView()
-    private let headerView = PipHeaderView()
+    private let visualEffectBackdrop = NSVisualEffectView()
+    private let tintWashView = NSView()
     private let editorDeckContainer = NSView()
+    private let topFadeView = PipScrollFadeView(edge: .top)
+    private let bottomFadeView = PipScrollFadeView(edge: .bottom)
+    private let topDragStrip = WindowDragStripView()
+    private let dotDockView = PipDotDockView()
+    private let moreMenuButton = PipMoreMenuButton()
 
     private var scrollViews: [NSScrollView] = []
     private var textViews: [PipTextView] = []
@@ -80,7 +96,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     }
 
     private static func defaultCenteredFrame() -> NSRect {
-        let size = NSSize(width: 440, height: 420)
+        let size = NSSize(width: 468, height: 442)
         if let screen = NSScreen.main?.visibleFrame {
             let x = round(screen.midX - size.width / 2)
             let y = round(screen.midY - size.height / 2 + 40)
@@ -91,38 +107,88 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     private func setupContentHierarchy(in panel: PipPanel) {
         rootContainer.wantsLayer = true
-        rootContainer.layer?.cornerRadius = 12
-        rootContainer.layer?.masksToBounds = true
         rootContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        headerView.translatesAutoresizingMaskIntoConstraints = false
-        headerView.onSelectSlot = { [weak self] idx in
-            self?.selectNote(at: idx, focusEditor: true)
-        }
-        headerView.onToggleFloating = { [weak self] in
-            self?.toggleFloating()
-        }
-        headerView.onOpenSettings = { [weak self] in
-            self?.onOpenSettings()
-        }
+        // Full-bleed behind-window macOS blur backdrop (lets native macOS window rounding clip cleanly)
+        visualEffectBackdrop.material = .hudWindow
+        visualEffectBackdrop.blendingMode = .behindWindow
+        visualEffectBackdrop.state = .active
+        visualEffectBackdrop.translatesAutoresizingMaskIntoConstraints = false
+
+        // Translucent active-note pastel tint wash over the glass blur
+        tintWashView.wantsLayer = true
+        tintWashView.translatesAutoresizingMaskIntoConstraints = false
 
         editorDeckContainer.wantsLayer = true
         editorDeckContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        rootContainer.addSubview(headerView)
+        topFadeView.translatesAutoresizingMaskIntoConstraints = false
+        bottomFadeView.translatesAutoresizingMaskIntoConstraints = false
+        topDragStrip.translatesAutoresizingMaskIntoConstraints = false
+
+        dotDockView.translatesAutoresizingMaskIntoConstraints = false
+        dotDockView.onSelectSlot = { [weak self] idx in
+            self?.selectNote(at: idx, focusEditor: true)
+        }
+
+        moreMenuButton.translatesAutoresizingMaskIntoConstraints = false
+        moreMenuButton.onToggleFloating = { [weak self] in
+            self?.toggleFloating()
+        }
+        moreMenuButton.onOpenSettings = { [weak self] in
+            self?.onOpenSettings()
+        }
+        moreMenuButton.onCloseWindow = { [weak self] in
+            self?.sendToBack()
+        }
+
+        rootContainer.addSubview(visualEffectBackdrop)
+        rootContainer.addSubview(tintWashView)
         rootContainer.addSubview(editorDeckContainer)
+        rootContainer.addSubview(topFadeView)
+        rootContainer.addSubview(bottomFadeView)
+        rootContainer.addSubview(topDragStrip)
+        rootContainer.addSubview(dotDockView)
+        rootContainer.addSubview(moreMenuButton)
 
         panel.contentView = rootContainer
 
         NSLayoutConstraint.activate([
-            headerView.topAnchor.constraint(equalTo: rootContainer.topAnchor),
-            headerView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
-            headerView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            visualEffectBackdrop.topAnchor.constraint(equalTo: rootContainer.topAnchor),
+            visualEffectBackdrop.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            visualEffectBackdrop.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            visualEffectBackdrop.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
 
-            editorDeckContainer.topAnchor.constraint(equalTo: headerView.bottomAnchor),
+            tintWashView.topAnchor.constraint(equalTo: rootContainer.topAnchor),
+            tintWashView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            tintWashView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            tintWashView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
+
+            editorDeckContainer.topAnchor.constraint(equalTo: rootContainer.topAnchor),
             editorDeckContainer.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
             editorDeckContainer.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
-            editorDeckContainer.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor)
+            editorDeckContainer.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
+
+            topFadeView.topAnchor.constraint(equalTo: rootContainer.topAnchor),
+            topFadeView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            topFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            topFadeView.heightAnchor.constraint(equalToConstant: 28),
+
+            topDragStrip.topAnchor.constraint(equalTo: rootContainer.topAnchor),
+            topDragStrip.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            topDragStrip.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            topDragStrip.heightAnchor.constraint(equalToConstant: 24),
+
+            bottomFadeView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            bottomFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            bottomFadeView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
+            bottomFadeView.heightAnchor.constraint(equalToConstant: 104),
+
+            dotDockView.centerXAnchor.constraint(equalTo: rootContainer.centerXAnchor),
+            dotDockView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor, constant: -14),
+
+            moreMenuButton.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor, constant: -14),
+            moreMenuButton.centerYAnchor.constraint(equalTo: dotDockView.centerYAnchor)
         ])
 
         // Pre-warm all 7 note editors once at launch for zero-latency switching.
@@ -144,8 +210,11 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             scrollView.hasHorizontalScroller = false
             scrollView.autohidesScrollers = true
             scrollView.borderType = .noBorder
-            scrollView.drawsBackground = true
-            scrollView.backgroundColor = colors.canvasBackground.nsColor
+            scrollView.drawsBackground = false
+            scrollView.backgroundColor = .clear
+            scrollView.contentView.drawsBackground = false
+            scrollView.automaticallyAdjustsContentInsets = false
+            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 72, right: 0)
             scrollView.scrollerStyle = .overlay
             scrollView.translatesAutoresizingMaskIntoConstraints = false
             scrollView.isHidden = (idx != preferences.selectedNoteIndex)
@@ -164,14 +233,13 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     }
 
     private func bindObservers() {
-        // External updates (initial load, iCloud sync, or JSON import)
         repository.externalNoteUpdateSubject
             .receive(on: DispatchQueue.main)
             .sink { [weak self] idx in
                 guard let self, (0..<self.textViews.count).contains(idx) else { return }
                 let doc = self.repository.note(at: idx).document
                 self.textViews[idx].loadDocument(doc)
-                self.refreshHeader()
+                self.refreshChrome()
             }
             .store(in: &cancellables)
 
@@ -179,7 +247,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             .removeDuplicates()
             .sink { [weak self] floating in
                 self?.applyFloatingLevel(floating)
-                self?.refreshHeader()
+                self?.refreshChrome()
             }
             .store(in: &cancellables)
 
@@ -188,7 +256,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             .sink { [weak self] _ in
                 self?.applyWindowAppearance()
                 self?.restyleAllEditors()
-                self?.refreshHeader()
+                self?.refreshChrome()
             }
             .store(in: &cancellables)
 
@@ -208,16 +276,15 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         preferences.$toggleFloatingHotkey
             .removeDuplicates()
             .sink { [weak self] _ in
-                self?.refreshHeader()
+                self?.refreshChrome()
             }
             .store(in: &cancellables)
 
-        // Track macOS system Light/Dark switches dynamically.
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.restyleAllEditors()
-                self.refreshHeader()
+                self.refreshChrome()
             }
         }
     }
@@ -229,8 +296,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         return window.isVisible && NSApp.isActive && window.isKeyWindow
     }
 
-    /// Single toggle action: brings Pip to front & focuses the active note if hidden or behind another app;
-    /// sends Pip to the back (hiding it and returning focus to the prior app) if already frontmost.
     public func toggleFrontAndBack() {
         if isWindowVisibleAndFrontmost {
             sendToBack()
@@ -266,7 +331,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     public func toggleFloating() {
         preferences.isFloating.toggle()
-        // If floating was turned on while hidden, surface the window immediately so the user sees it.
         if preferences.isFloating, let window, !window.isVisible {
             bringToFront()
         }
@@ -290,9 +354,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             sv.isHidden = (idx != clamped)
         }
 
-        let colors = NotePalette.palette(for: clamped).colors(isDark: resolvedIsDarkMode())
-        rootContainer.layer?.backgroundColor = colors.canvasBackground.nsColor.cgColor
-        refreshHeader()
+        refreshChrome()
 
         if focusEditor {
             focusActiveEditor()
@@ -313,6 +375,11 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         let idx = preferences.selectedNoteIndex
         guard (0..<textViews.count).contains(idx) else { return nil }
         return textViews[idx]
+    }
+
+    /// Exposes the root view so headless snapshot tools can render an exact preview.
+    public var snapshotContentView: NSView {
+        rootContainer
     }
 
     private func focusActiveEditor() {
@@ -346,20 +413,23 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         for idx in 0..<textViews.count {
             let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
             textViews[idx].applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, restyleStorage: true)
-            scrollViews[idx].backgroundColor = colors.canvasBackground.nsColor
         }
-
-        let activeColors = NotePalette.palette(for: preferences.selectedNoteIndex).colors(isDark: isDark)
-        rootContainer.layer?.backgroundColor = activeColors.canvasBackground.nsColor.cgColor
     }
 
-    private func refreshHeader() {
+    private func refreshChrome() {
         let idx = preferences.selectedNoteIndex
-        let colors = NotePalette.palette(for: idx).colors(isDark: resolvedIsDarkMode())
-        headerView.update(
-            activeIndex: idx,
-            notes: repository.notes,
+        let isDark = resolvedIsDarkMode()
+        let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
+
+        let washAlpha: CGFloat = isDark ? 0.84 : 0.78
+        tintWashView.layer?.backgroundColor = colors.canvasBackground.nsColor.withAlphaComponent(washAlpha).cgColor
+        topFadeView.applyColor(colors.canvasBackground.nsColor, isDark: isDark)
+        bottomFadeView.applyColor(colors.canvasBackground.nsColor, isDark: isDark)
+
+        dotDockView.update(activeIndex: idx, notes: repository.notes, colors: colors, isDark: isDark)
+        moreMenuButton.update(
             colors: colors,
+            isDark: isDark,
             isFloating: preferences.isFloating,
             floatingShortcutLabel: preferences.toggleFloatingHotkey.displayString
         )
@@ -388,7 +458,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         repository.updateNote(at: slotIndex, document: doc)
         let isNowEmpty = doc.isEmpty
         if wasEmpty != isNowEmpty || !isNowEmpty {
-            refreshHeader()
+            refreshChrome()
         }
     }
 

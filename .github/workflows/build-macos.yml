@@ -52,6 +52,12 @@ jobs:
           codesign --verify --verbose=2 "$APP_PATH"
           file "$APP_PATH/Contents/MacOS/Pip"
 
+      - name: Render 508x482 macOS preview snapshot
+        run: |
+          mkdir -p dist
+          build/DerivedData/Build/Products/Release/Pip.app/Contents/MacOS/Pip --render-preview dist/preview-508x482.png
+          ls -lh dist/preview-508x482.png
+
       - name: Package Pip-macOS.zip and Pip.dmg
         run: |
           mkdir -p dist/dmg-root
@@ -60,6 +66,13 @@ jobs:
           (cd build/DerivedData/Build/Products/Release && ditto -c -k --sequesterRsrc --keepParent Pip.app ../../../../dist/Pip-macOS.zip)
           hdiutil create -volname "Pip" -srcfolder dist/dmg-root -ov -format UDZO dist/Pip.dmg
           ls -lh dist/
+
+      - name: Upload 508x482 Preview PNG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pip-preview-508x482
+          path: dist/preview-508x482.png
+          retention-days: 7
 
       - name: Upload Pip.app ZIP artifact
         uses: actions/upload-artifact@v4

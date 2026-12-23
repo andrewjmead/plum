@@ -74,8 +74,9 @@ public final class PipTextView: NSTextView {
         autoresizingMask = [.width]
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         minSize = NSSize(width: 0, height: 0)
-        textContainerInset = NSSize(width: 18, height: 16)
-        drawsBackground = true
+        textContainerInset = NSSize(width: 28, height: 28)
+        drawsBackground = false
+        backgroundColor = .clear
     }
 
     public func applyTheme(
@@ -88,8 +89,9 @@ public final class PipTextView: NSTextView {
         self.fontChoice = fontChoice
         self.editorFontSize = fontSize
 
-        backgroundColor = colors.canvasBackground.nsColor
-        insertionPointColor = colors.accentText.nsColor
+        drawsBackground = false
+        backgroundColor = .clear
+        insertionPointColor = colors.caretColor.nsColor
         selectedTextAttributes = [
             .backgroundColor: colors.selectionTint.nsColor
         ]

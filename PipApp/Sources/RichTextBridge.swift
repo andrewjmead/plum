@@ -19,12 +19,17 @@ extension NSAttributedString.Key {
 }
 
 /// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
-/// while tinting bold/heading/link spans in the active note's palette colors.
+/// with crisp body headings and note-accent-tinted bold & link spans.
 public enum RichTextBridge {
-    public static func defaultParagraphStyle() -> NSParagraphStyle {
+    public static func defaultParagraphStyle(isHeading: Bool = false) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = 3.5
-        style.paragraphSpacing = 2.0
+        if isHeading {
+            style.lineSpacing = 2.0
+            style.paragraphSpacing = 8.0
+        } else {
+            style.lineSpacing = 4.2
+            style.paragraphSpacing = 1.5
+        }
         return style
     }
 
@@ -36,11 +41,11 @@ public enum RichTextBridge {
         fontSize: CGFloat
     ) -> [NSAttributedString.Key: Any] {
         let isHeading = styles.contains(.heading)
-        let isBold = styles.contains(.bold) || isHeading
+        let isBold = styles.contains(.bold)
         let isItalic = styles.contains(.italic)
         let isCode = styles.contains(.code)
 
-        let effectiveSize: CGFloat = isHeading ? round(fontSize * 1.24) : (isCode ? max(11, fontSize - 1) : fontSize)
+        let effectiveSize: CGFloat = isHeading ? round(fontSize * 1.52) : (isCode ? max(11, fontSize - 1) : fontSize)
         let weight: NSFont.Weight = isHeading ? .bold : (isBold ? .semibold : .regular)
 
         let font: NSFont
@@ -50,10 +55,11 @@ public enum RichTextBridge {
             font = fontChoice.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
         }
 
+        // Headings render in crisp dark/light body ink; inline bold & links tint in the note's rich accent.
         let foreground: NSColor
         if link != nil && !(link?.isEmpty ?? true) {
             foreground = colors.linkText.nsColor
-        } else if isBold || isHeading {
+        } else if isBold && !isHeading {
             foreground = colors.accentText.nsColor
         } else {
             foreground = colors.bodyText.nsColor
@@ -62,8 +68,14 @@ public enum RichTextBridge {
         var attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: foreground,
-            .paragraphStyle: defaultParagraphStyle()
+            .paragraphStyle: defaultParagraphStyle(isHeading: isHeading)
         ]
+
+        if isHeading {
+            attrs[.kern] = -0.4
+        } else {
+            attrs[.kern] = -0.05
+        }
 
         if !styles.isEmpty {
             attrs[.pipStyleFlags] = styles.rawValue
