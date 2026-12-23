@@ -1,0 +1,532 @@
+import AppKit
+import Foundation
+import PipCore
+
+@MainActor
+public protocol PipTextViewCommandDelegate: AnyObject {
+    func pipTextViewDidChangeContent(_ textView: PipTextView, slotIndex: Int)
+    func pipTextView(_ textView: PipTextView, didRequestSelectSlot index: Int)
+    func pipTextViewDidRequestSelectNextSlot(_ textView: PipTextView)
+    func pipTextViewDidRequestSelectPreviousSlot(_ textView: PipTextView)
+    func pipTextViewDidRequestToggleFloating(_ textView: PipTextView)
+    func pipTextViewDidRequestOpenSettings(_ textView: PipTextView)
+    func pipTextViewDidRequestHideWindow(_ textView: PipTextView)
+}
+
+/// Fast, native AppKit rich-text editor tuned for Pip's 7 colored notes.
+/// Keeps all formatting semantic so bold/headings always tint in the active note's palette
+/// and adapt instantaneously to Light/Dark mode and font size changes.
+public final class PipTextView: NSTextView {
+    public let slotIndex: Int
+    public weak var commandDelegate: PipTextViewCommandDelegate?
+
+    public private(set) var themeColors: NoteThemeColors
+    public private(set) var fontChoice: FontChoice
+    public private(set) var editorFontSize: CGFloat
+    public var smartBulletsEnabled: Bool = true
+
+    private var isProgrammaticUpdate = false
+
+    public init(
+        slotIndex: Int,
+        colors: NoteThemeColors,
+        fontChoice: FontChoice,
+        fontSize: CGFloat
+    ) {
+        self.slotIndex = slotIndex
+        self.themeColors = colors
+        self.fontChoice = fontChoice
+        self.editorFontSize = fontSize
+
+        let textStorage = NSTextStorage()
+        let layoutManager = NSLayoutManager()
+        textStorage.addLayoutManager(layoutManager)
+        let textContainer = NSTextContainer(size: NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude))
+        textContainer.widthTracksTextView = true
+        layoutManager.addTextContainer(textContainer)
+
+        super.init(frame: .zero, textContainer: textContainer)
+        configureEditor()
+        applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, restyleStorage: false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func configureEditor() {
+        isEditable = true
+        isSelectable = true
+        isRichText = true
+        importsGraphics = false
+        allowsUndo = true
+        usesFontPanel = false
+        usesRuler = false
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = true
+        isAutomaticSpellingCorrectionEnabled = false
+        isContinuousSpellCheckingEnabled = true
+        isAutomaticLinkDetectionEnabled = true
+        isVerticallyResizable = true
+        isHorizontallyResizable = false
+        autoresizingMask = [.width]
+        maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        minSize = NSSize(width: 0, height: 0)
+        textContainerInset = NSSize(width: 18, height: 16)
+        drawsBackground = true
+    }
+
+    public func applyTheme(
+        colors: NoteThemeColors,
+        fontChoice: FontChoice,
+        fontSize: CGFloat,
+        restyleStorage: Bool = true
+    ) {
+        self.themeColors = colors
+        self.fontChoice = fontChoice
+        self.editorFontSize = fontSize
+
+        backgroundColor = colors.canvasBackground.nsColor
+        insertionPointColor = colors.accentText.nsColor
+        selectedTextAttributes = [
+            .backgroundColor: colors.selectionTint.nsColor
+        ]
+        linkTextAttributes = [
+            .foregroundColor: colors.linkText.nsColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand
+        ]
+
+        if restyleStorage, let storage = textStorage {
+            isProgrammaticUpdate = true
+            RichTextBridge.restyleInPlace(
+                textStorage: storage,
+                colors: colors,
+                fontChoice: fontChoice,
+                fontSize: fontSize
+            )
+            isProgrammaticUpdate = false
+        }
+
+        // Refresh typing attributes while preserving active inline flags (e.g. bold caret).
+        let currentStyles = RichTextBridge.extractStyles(from: typingAttributes)
+        let currentLink = RichTextBridge.extractLink(from: typingAttributes)
+        typingAttributes = RichTextBridge.attributes(
+            for: currentStyles,
+            link: currentLink,
+            colors: colors,
+            fontChoice: fontChoice,
+            fontSize: fontSize
+        )
+    }
+
+    public func loadDocument(_ document: RichTextDocument) {
+        guard let storage = textStorage else { return }
+        let selected = selectedRange()
+
+        isProgrammaticUpdate = true
+        let hydrated = RichTextBridge.attributedString(
+            from: document,
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
+        storage.setAttributedString(hydrated)
+        let clampedLoc = min(selected.location, storage.length)
+        let clampedLen = min(selected.length, max(0, storage.length - clampedLoc))
+        setSelectedRange(NSRange(location: clampedLoc, length: clampedLen))
+        typingAttributes = RichTextBridge.attributes(
+            for: [],
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
+        isProgrammaticUpdate = false
+    }
+
+    public func exportDocument() -> RichTextDocument {
+        guard let storage = textStorage else { return .empty }
+        return RichTextBridge.document(from: storage)
+    }
+
+    public override func didChangeText() {
+        super.didChangeText()
+        guard !isProgrammaticUpdate else { return }
+        commandDelegate?.pipTextViewDidChangeContent(self, slotIndex: slotIndex)
+    }
+
+    // MARK: - Formatting Actions
+
+    public func toggleStyleFlag(_ flag: TextStyleFlags) {
+        guard let storage = textStorage else { return }
+        let range = selectedRange()
+
+        if range.length == 0 {
+            var current = RichTextBridge.extractStyles(from: typingAttributes)
+            if current.contains(flag) {
+                current.remove(flag)
+            } else {
+                current.insert(flag)
+                if flag == .heading {
+                    current.remove(.code)
+                }
+            }
+            let currentLink = RichTextBridge.extractLink(from: typingAttributes)
+            typingAttributes = RichTextBridge.attributes(
+                for: current,
+                link: currentLink,
+                colors: themeColors,
+                fontChoice: fontChoice,
+                fontSize: editorFontSize
+            )
+            return
+        }
+
+        // Determine if entire selection already has the flag enabled.
+        var allHaveFlag = true
+        storage.enumerateAttributes(in: range, options: []) { attrs, _, stop in
+            let styles = RichTextBridge.extractStyles(from: attrs)
+            if !styles.contains(flag) {
+                allHaveFlag = false
+                stop.pointee = true
+            }
+        }
+
+        let shouldEnable = !allHaveFlag
+        guard shouldChangeText(in: range, replacementString: nil) else { return }
+
+        var updates: [(NSRange, TextStyleFlags, String?)] = []
+        storage.enumerateAttributes(in: range, options: []) { attrs, subRange, _ in
+            var styles = RichTextBridge.extractStyles(from: attrs)
+            if shouldEnable {
+                styles.insert(flag)
+                if flag == .heading { styles.remove(.code) }
+            } else {
+                styles.remove(flag)
+            }
+            updates.append((subRange, styles, RichTextBridge.extractLink(from: attrs)))
+        }
+
+        storage.beginEditing()
+        for (subRange, styles, link) in updates {
+            let newAttrs = RichTextBridge.attributes(
+                for: styles,
+                link: link,
+                colors: themeColors,
+                fontChoice: fontChoice,
+                fontSize: editorFontSize
+            )
+            storage.setAttributes(newAttrs, range: subRange)
+        }
+        storage.endEditing()
+        didChangeText()
+    }
+
+    public func promptForLink() {
+        let range = selectedRange()
+        guard let storage = textStorage else { return }
+
+        let existingLink: String
+        if range.length > 0 {
+            existingLink = RichTextBridge.extractLink(from: storage.attributes(at: range.location, effectiveRange: nil)) ?? ""
+        } else {
+            existingLink = RichTextBridge.extractLink(from: typingAttributes) ?? ""
+        }
+
+        let alert = NSAlert()
+        alert.messageText = existingLink.isEmpty ? "Add Link" : "Edit Link"
+        alert.informativeText = "Enter a URL for the selected text. Leave blank to remove the link."
+        alert.addButton(withTitle: "Apply")
+        alert.addButton(withTitle: "Cancel")
+
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        input.placeholderString = "https://example.com"
+        input.stringValue = existingLink
+        alert.accessoryView = input
+        alert.window.initialFirstResponder = input
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        var rawURL = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rawURL.isEmpty && !rawURL.contains("://") {
+            rawURL = "https://" + rawURL
+        }
+        let finalLink: String? = rawURL.isEmpty ? nil : rawURL
+
+        if range.length == 0 {
+            if let finalLink {
+                let inserted = RichTextBridge.attributedString(
+                    from: RichTextDocument(
+                        plainText: finalLink,
+                        spans: [FormatSpan(location: 0, length: finalLink.utf16.count, styles: [], link: finalLink)]
+                    ),
+                    colors: themeColors,
+                    fontChoice: fontChoice,
+                    fontSize: editorFontSize
+                )
+                if shouldChangeText(in: range, replacementString: finalLink) {
+                    storage.replaceCharacters(in: range, with: inserted)
+                    didChangeText()
+                }
+            }
+            return
+        }
+
+        guard shouldChangeText(in: range, replacementString: nil) else { return }
+        var updates: [(NSRange, TextStyleFlags)] = []
+        storage.enumerateAttributes(in: range, options: []) { attrs, subRange, _ in
+            updates.append((subRange, RichTextBridge.extractStyles(from: attrs)))
+        }
+
+        storage.beginEditing()
+        for (subRange, styles) in updates {
+            let newAttrs = RichTextBridge.attributes(
+                for: styles,
+                link: finalLink,
+                colors: themeColors,
+                fontChoice: fontChoice,
+                fontSize: editorFontSize
+            )
+            storage.setAttributes(newAttrs, range: subRange)
+        }
+        storage.endEditing()
+        didChangeText()
+    }
+
+    // MARK: - Smart Paste (Preserves Bold/Italic/Links, Strips Foreign Junk)
+
+    public override func paste(_ sender: Any?) {
+        let pb = NSPasteboard.general
+        if let rtfData = pb.data(forType: .rtf),
+           let rawAttr = NSAttributedString(rtf: rtfData, documentAttributes: nil) {
+            insertNormalizedAttributedString(rawAttr)
+            return
+        }
+        if let htmlData = pb.data(forType: .html),
+           let rawAttr = NSAttributedString(html: htmlData, options: [
+               .characterEncoding: String.Encoding.utf8.rawValue
+           ], documentAttributes: nil) {
+            insertNormalizedAttributedString(rawAttr)
+            return
+        }
+        pasteAsPlainText(sender)
+    }
+
+    public override func pasteAsPlainText(_ sender: Any?) {
+        guard let plain = NSPasteboard.general.string(forType: .string) else { return }
+        let doc = RichTextDocument(plainText: plain, spans: [])
+        let styled = RichTextBridge.attributedString(
+            from: doc,
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
+        let range = selectedRange()
+        guard let storage = textStorage, shouldChangeText(in: range, replacementString: plain) else { return }
+        storage.replaceCharacters(in: range, with: styled)
+        setSelectedRange(NSRange(location: range.location + styled.length, length: 0))
+        didChangeText()
+    }
+
+    private func insertNormalizedAttributedString(_ raw: NSAttributedString) {
+        let semanticDoc = RichTextBridge.document(from: raw)
+        let cleaned = RichTextBridge.attributedString(
+            from: semanticDoc,
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
+        let range = selectedRange()
+        guard let storage = textStorage, shouldChangeText(in: range, replacementString: semanticDoc.plainText) else { return }
+        storage.replaceCharacters(in: range, with: cleaned)
+        setSelectedRange(NSRange(location: range.location + cleaned.length, length: 0))
+        didChangeText()
+    }
+
+    // MARK: - Smart Bullets & Return Reset
+
+    public override func insertText(_ insertString: Any, replacementRange: NSRange) {
+        if smartBulletsEnabled, let str = insertString as? String, str == " ", let storage = textStorage {
+            let sel = selectedRange()
+            if sel.length == 0 {
+                let nsText = storage.string as NSString
+                let lineRange = nsText.lineRange(for: NSRange(location: sel.location, length: 0))
+                let prefixLen = sel.location - lineRange.location
+                if prefixLen > 0 {
+                    let prefix = nsText.substring(with: NSRange(location: lineRange.location, length: prefixLen))
+                    let trimmed = prefix.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+                    if trimmed == "-" || trimmed == "*" {
+                        let indent = String(prefix.prefix(while: { $0 == " " || $0 == "\t" }))
+                        let replaceRange = NSRange(location: lineRange.location, length: prefixLen)
+                        let replacement = indent + "• "
+                        if shouldChangeText(in: replaceRange, replacementString: replacement) {
+                            let attrs = RichTextBridge.attributes(
+                                for: [],
+                                colors: themeColors,
+                                fontChoice: fontChoice,
+                                fontSize: editorFontSize
+                            )
+                            storage.replaceCharacters(in: replaceRange, with: NSAttributedString(string: replacement, attributes: attrs))
+                            setSelectedRange(NSRange(location: replaceRange.location + replacement.utf16.count, length: 0))
+                            didChangeText()
+                            return
+                        }
+                    }
+                }
+            }
+        }
+        super.insertText(insertString, replacementRange: replacementRange)
+    }
+
+    public override func insertNewline(_ sender: Any?) {
+        if smartBulletsEnabled, let storage = textStorage {
+            let sel = selectedRange()
+            if sel.length == 0 {
+                let nsText = storage.string as NSString
+                let lineRange = nsText.lineRange(for: NSRange(location: sel.location, length: 0))
+                let lineText = nsText.substring(with: lineRange).trimmingCharacters(in: .newlines)
+                let indent = String(lineText.prefix(while: { $0 == " " || $0 == "\t" }))
+                let afterIndent = String(lineText.dropFirst(indent.count))
+
+                if afterIndent.hasPrefix("• ") {
+                    let body = afterIndent.dropFirst(2).trimmingCharacters(in: .whitespaces)
+                    if body.isEmpty {
+                        // Empty bullet line — exit the list cleanly.
+                        let deleteLen = min(lineRange.length, sel.location - lineRange.location)
+                        let clearRange = NSRange(location: lineRange.location, length: deleteLen)
+                        if shouldChangeText(in: clearRange, replacementString: "") {
+                            storage.replaceCharacters(in: clearRange, with: "")
+                            setSelectedRange(NSRange(location: clearRange.location, length: 0))
+                            didChangeText()
+                        }
+                        return
+                    } else {
+                        super.insertNewline(sender)
+                        let nextBullet = indent + "• "
+                        typingAttributes = RichTextBridge.attributes(
+                            for: [],
+                            colors: themeColors,
+                            fontChoice: fontChoice,
+                            fontSize: editorFontSize
+                        )
+                        super.insertText(nextBullet, replacementRange: NSRange(location: NSNotFound, length: 0))
+                        return
+                    }
+                }
+            }
+        }
+
+        // On newline, reset heading style back to clean body text automatically.
+        let currentStyles = RichTextBridge.extractStyles(from: typingAttributes)
+        super.insertNewline(sender)
+        if currentStyles.contains(.heading) {
+            typingAttributes = RichTextBridge.attributes(
+                for: [],
+                colors: themeColors,
+                fontChoice: fontChoice,
+                fontSize: editorFontSize
+            )
+        }
+    }
+
+    // MARK: - Keyboard Shortcuts
+
+    public override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+        // Ctrl+Tab / Ctrl+Shift+Tab -> Next / Previous note
+        if event.keyCode == 48 && flags.contains(.control) {
+            if flags.contains(.shift) {
+                commandDelegate?.pipTextViewDidRequestSelectPreviousSlot(self)
+            } else {
+                commandDelegate?.pipTextViewDidRequestSelectNextSlot(self)
+            }
+            return true
+        }
+
+        guard flags.contains(.command) else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        // Cmd+1 ... Cmd+7 -> Instant note switch
+        if flags == .command, let num = Int(key), (1...7).contains(num) {
+            commandDelegate?.pipTextView(self, didRequestSelectSlot: num - 1)
+            return true
+        }
+
+        // Cmd+Shift+[ / ] -> Prev / Next note
+        if flags == [.command, .shift] {
+            if key == "[" || key == "{" {
+                commandDelegate?.pipTextViewDidRequestSelectPreviousSlot(self)
+                return true
+            }
+            if key == "]" || key == "}" {
+                commandDelegate?.pipTextViewDidRequestSelectNextSlot(self)
+                return true
+            }
+            if key == "x" {
+                toggleStyleFlag(.strikethrough)
+                return true
+            }
+            if key == "h" {
+                toggleStyleFlag(.heading)
+                return true
+            }
+            if key == "k" {
+                toggleStyleFlag(.code)
+                return true
+            }
+            if key == "f" {
+                commandDelegate?.pipTextViewDidRequestToggleFloating(self)
+                return true
+            }
+            if key == "v" {
+                pasteAsPlainText(nil)
+                return true
+            }
+        }
+
+        if flags == [.command, .option], key == "1" {
+            toggleStyleFlag(.heading)
+            return true
+        }
+
+        if flags == .command {
+            switch key {
+            case "b":
+                toggleStyleFlag(.bold)
+                return true
+            case "i":
+                toggleStyleFlag(.italic)
+                return true
+            case "u":
+                toggleStyleFlag(.underline)
+                return true
+            case "k":
+                promptForLink()
+                return true
+            case ",":
+                commandDelegate?.pipTextViewDidRequestOpenSettings(self)
+                return true
+            case "w":
+                commandDelegate?.pipTextViewDidRequestHideWindow(self)
+                return true
+            default:
+                break
+            }
+        }
+
+        return super.performKeyEquivalent(with: event)
+    }
+
+    // Standard menu responder actions so Edit / Format menu items also route cleanly.
+    @objc public func toggleBoldAction(_ sender: Any?) { toggleStyleFlag(.bold) }
+    @objc public func toggleItalicAction(_ sender: Any?) { toggleStyleFlag(.italic) }
+    @objc public func toggleUnderlineAction(_ sender: Any?) { toggleStyleFlag(.underline) }
+    @objc public func toggleStrikethroughAction(_ sender: Any?) { toggleStyleFlag(.strikethrough) }
+    @objc public func toggleHeadingAction(_ sender: Any?) { toggleStyleFlag(.heading) }
+    @objc public func toggleCodeAction(_ sender: Any?) { toggleStyleFlag(.code) }
+    @objc public func insertLinkAction(_ sender: Any?) { promptForLink() }
+}

@@ -1,0 +1,211 @@
+import AppKit
+import Foundation
+import PipCore
+import SwiftUI
+
+extension RGBColor {
+    public var nsColor: NSColor {
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
+    }
+
+    public var swiftUIColor: Color {
+        Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
+    }
+}
+
+extension NSAttributedString.Key {
+    /// Custom semantic attribute marking Pip inline styles directly on the live NSTextStorage.
+    public static let pipStyleFlags = NSAttributedString.Key("com.pipnotes.styleFlags")
+}
+
+/// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
+/// while tinting bold/heading/link spans in the active note's palette colors.
+public enum RichTextBridge {
+    public static func defaultParagraphStyle() -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 3.5
+        style.paragraphSpacing = 2.0
+        return style
+    }
+
+    public static func attributes(
+        for styles: TextStyleFlags,
+        link: String? = nil,
+        colors: NoteThemeColors,
+        fontChoice: FontChoice,
+        fontSize: CGFloat
+    ) -> [NSAttributedString.Key: Any] {
+        let isHeading = styles.contains(.heading)
+        let isBold = styles.contains(.bold) || isHeading
+        let isItalic = styles.contains(.italic)
+        let isCode = styles.contains(.code)
+
+        let effectiveSize: CGFloat = isHeading ? round(fontSize * 1.24) : (isCode ? max(11, fontSize - 1) : fontSize)
+        let weight: NSFont.Weight = isHeading ? .bold : (isBold ? .semibold : .regular)
+
+        let font: NSFont
+        if isCode {
+            font = FontChoice.mono.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
+        } else {
+            font = fontChoice.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
+        }
+
+        let foreground: NSColor
+        if link != nil && !(link?.isEmpty ?? true) {
+            foreground = colors.linkText.nsColor
+        } else if isBold || isHeading {
+            foreground = colors.accentText.nsColor
+        } else {
+            foreground = colors.bodyText.nsColor
+        }
+
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: foreground,
+            .paragraphStyle: defaultParagraphStyle()
+        ]
+
+        if !styles.isEmpty {
+            attrs[.pipStyleFlags] = styles.rawValue
+        }
+
+        if styles.contains(.underline) || (link != nil && !(link?.isEmpty ?? true)) {
+            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+
+        if styles.contains(.strikethrough) {
+            attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        }
+
+        if isCode {
+            attrs[.backgroundColor] = colors.selectionTint.nsColor.withAlphaComponent(0.35)
+        }
+
+        if let link, !link.isEmpty, let url = URL(string: link) {
+            attrs[.link] = url
+        }
+
+        return attrs
+    }
+
+    /// Hydrates a `RichTextDocument` into a themed `NSMutableAttributedString`.
+    public static func attributedString(
+        from document: RichTextDocument,
+        colors: NoteThemeColors,
+        fontChoice: FontChoice,
+        fontSize: CGFloat
+    ) -> NSMutableAttributedString {
+        let baseAttrs = attributes(for: [], colors: colors, fontChoice: fontChoice, fontSize: fontSize)
+        let result = NSMutableAttributedString(string: document.plainText, attributes: baseAttrs)
+        let totalLen = result.length
+
+        for span in document.normalized().spans {
+            guard span.location >= 0, span.endLocation <= totalLen, span.length > 0 else { continue }
+            let range = NSRange(location: span.location, length: span.length)
+            let spanAttrs = attributes(
+                for: span.styles,
+                link: span.link,
+                colors: colors,
+                fontChoice: fontChoice,
+                fontSize: fontSize
+            )
+            result.setAttributes(spanAttrs, range: range)
+        }
+
+        return result
+    }
+
+    /// Extracts semantic `RichTextDocument` from any `NSAttributedString` (live editor or pasted content).
+    public static func document(from attributedString: NSAttributedString) -> RichTextDocument {
+        let plain = attributedString.string
+        let totalLen = attributedString.length
+        guard totalLen > 0 else {
+            return .empty
+        }
+
+        var spans: [FormatSpan] = []
+        let fullRange = NSRange(location: 0, length: totalLen)
+
+        attributedString.enumerateAttributes(in: fullRange, options: []) { attrs, range, _ in
+            guard range.length > 0 else { return }
+            let styles = extractStyles(from: attrs)
+            let link = extractLink(from: attrs)
+
+            if !styles.isEmpty || link != nil {
+                spans.append(FormatSpan(location: range.location, length: range.length, styles: styles, link: link))
+            }
+        }
+
+        return RichTextDocument(plainText: plain, spans: spans).normalized()
+    }
+
+    /// Re-applies theme colors and typography to an existing `NSTextStorage` in place
+    /// without clearing undo history or scroll position.
+    public static func restyleInPlace(
+        textStorage: NSTextStorage,
+        colors: NoteThemeColors,
+        fontChoice: FontChoice,
+        fontSize: CGFloat
+    ) {
+        let fullRange = NSRange(location: 0, length: textStorage.length)
+        guard fullRange.length > 0 else { return }
+
+        var updates: [(NSRange, TextStyleFlags, String?)] = []
+        textStorage.enumerateAttributes(in: fullRange, options: []) { attrs, range, _ in
+            updates.append((range, extractStyles(from: attrs), extractLink(from: attrs)))
+        }
+
+        textStorage.beginEditing()
+        for (range, styles, link) in updates {
+            let newAttrs = attributes(
+                for: styles,
+                link: link,
+                colors: colors,
+                fontChoice: fontChoice,
+                fontSize: fontSize
+            )
+            textStorage.setAttributes(newAttrs, range: range)
+        }
+        textStorage.endEditing()
+    }
+
+    public static func extractStyles(from attrs: [NSAttributedString.Key: Any]) -> TextStyleFlags {
+        if let raw = attrs[.pipStyleFlags] as? UInt16 {
+            return TextStyleFlags(rawValue: raw)
+        }
+
+        // Fallback inference for externally pasted rich text (Safari, Notes, Tot, etc.)
+        var flags: TextStyleFlags = []
+        if let font = attrs[.font] as? NSFont {
+            let traits = font.fontDescriptor.symbolicTraits
+            if traits.contains(.bold) {
+                flags.insert(.bold)
+            }
+            if traits.contains(.italic) {
+                flags.insert(.italic)
+            }
+            if traits.contains(.monoSpace) {
+                flags.insert(.code)
+            }
+        }
+        if let underline = attrs[.underlineStyle] as? Int, underline != 0 {
+            if attrs[.link] == nil {
+                flags.insert(.underline)
+            }
+        }
+        if let strike = attrs[.strikethroughStyle] as? Int, strike != 0 {
+            flags.insert(.strikethrough)
+        }
+        return flags
+    }
+
+    public static func extractLink(from attrs: [NSAttributedString.Key: Any]) -> String? {
+        if let url = attrs[.link] as? URL {
+            return url.absoluteString
+        }
+        if let str = attrs[.link] as? String, !str.isEmpty {
+            return str
+        }
+        return nil
+    }
+}

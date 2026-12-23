@@ -1,0 +1,337 @@
+import AppKit
+import Carbon.HIToolbox
+import Combine
+import Foundation
+import PipCore
+import ServiceManagement
+
+public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
+    public var keyCode: UInt32
+    public var carbonModifiers: UInt32
+
+    public init(keyCode: UInt32, carbonModifiers: UInt32) {
+        self.keyCode = keyCode
+        self.carbonModifiers = carbonModifiers
+    }
+
+    /// Default Show/Hide (Front/Back) shortcut: Control + Option + Space
+    public static let defaultToggleWindow = KeyCombo(
+        keyCode: UInt32(kVK_Space),
+        carbonModifiers: UInt32(controlKey | optionKey)
+    )
+
+    /// Default Float / Unfloat shortcut: Control + Option + F
+    public static let defaultToggleFloating = KeyCombo(
+        keyCode: UInt32(kVK_ANSI_F),
+        carbonModifiers: UInt32(controlKey | optionKey)
+    )
+
+    public var modifierFlags: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if carbonModifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
+        if carbonModifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
+        if carbonModifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
+        if carbonModifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
+        return flags
+    }
+
+    public static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
+        var result: UInt32 = 0
+        if flags.contains(.command) { result |= UInt32(cmdKey) }
+        if flags.contains(.option) { result |= UInt32(optionKey) }
+        if flags.contains(.control) { result |= UInt32(controlKey) }
+        if flags.contains(.shift) { result |= UInt32(shiftKey) }
+        return result
+    }
+
+    public var displayString: String {
+        var parts = ""
+        if carbonModifiers & UInt32(controlKey) != 0 { parts += "⌃" }
+        if carbonModifiers & UInt32(optionKey) != 0 { parts += "⌥" }
+        if carbonModifiers & UInt32(shiftKey) != 0 { parts += "⇧" }
+        if carbonModifiers & UInt32(cmdKey) != 0 { parts += "⌘" }
+        parts += Self.keyLabel(for: keyCode)
+        return parts
+    }
+
+    public static func keyLabel(for keyCode: UInt32) -> String {
+        switch Int(keyCode) {
+        case kVK_Space: return "Space"
+        case kVK_Return: return "↩"
+        case kVK_Tab: return "⇥"
+        case kVK_Delete: return "⌫"
+        case kVK_Escape: return "⎋"
+        case kVK_LeftArrow: return "←"
+        case kVK_RightArrow: return "→"
+        case kVK_UpArrow: return "↑"
+        case kVK_DownArrow: return "↓"
+        case kVK_ANSI_A: return "A"
+        case kVK_ANSI_B: return "B"
+        case kVK_ANSI_C: return "C"
+        case kVK_ANSI_D: return "D"
+        case kVK_ANSI_E: return "E"
+        case kVK_ANSI_F: return "F"
+        case kVK_ANSI_G: return "G"
+        case kVK_ANSI_H: return "H"
+        case kVK_ANSI_I: return "I"
+        case kVK_ANSI_J: return "J"
+        case kVK_ANSI_K: return "K"
+        case kVK_ANSI_L: return "L"
+        case kVK_ANSI_M: return "M"
+        case kVK_ANSI_N: return "N"
+        case kVK_ANSI_O: return "O"
+        case kVK_ANSI_P: return "P"
+        case kVK_ANSI_Q: return "Q"
+        case kVK_ANSI_R: return "R"
+        case kVK_ANSI_S: return "S"
+        case kVK_ANSI_T: return "T"
+        case kVK_ANSI_U: return "U"
+        case kVK_ANSI_V: return "V"
+        case kVK_ANSI_W: return "W"
+        case kVK_ANSI_X: return "X"
+        case kVK_ANSI_Y: return "Y"
+        case kVK_ANSI_Z: return "Z"
+        case kVK_ANSI_0: return "0"
+        case kVK_ANSI_1: return "1"
+        case kVK_ANSI_2: return "2"
+        case kVK_ANSI_3: return "3"
+        case kVK_ANSI_4: return "4"
+        case kVK_ANSI_5: return "5"
+        case kVK_ANSI_6: return "6"
+        case kVK_ANSI_7: return "7"
+        case kVK_ANSI_8: return "8"
+        case kVK_ANSI_9: return "9"
+        case kVK_ANSI_Grave: return "`"
+        case kVK_ANSI_Minus: return "-"
+        case kVK_ANSI_Equal: return "="
+        case kVK_ANSI_LeftBracket: return "["
+        case kVK_ANSI_RightBracket: return "]"
+        case kVK_ANSI_Backslash: return "\\"
+        case kVK_ANSI_Semicolon: return ";"
+        case kVK_ANSI_Quote: return "'"
+        case kVK_ANSI_Comma: return ","
+        case kVK_ANSI_Period: return "."
+        case kVK_ANSI_Slash: return "/"
+        case kVK_F1: return "F1"
+        case kVK_F2: return "F2"
+        case kVK_F3: return "F3"
+        case kVK_F4: return "F4"
+        case kVK_F5: return "F5"
+        case kVK_F6: return "F6"
+        case kVK_F7: return "F7"
+        case kVK_F8: return "F8"
+        case kVK_F9: return "F9"
+        case kVK_F10: return "F10"
+        case kVK_F11: return "F11"
+        case kVK_F12: return "F12"
+        default: return "Key\(keyCode)"
+        }
+    }
+}
+
+public enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
+    case system
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    public var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+public enum FontChoice: String, CaseIterable, Identifiable, Codable {
+    case system
+    case rounded
+    case mono
+    case serif
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .system: return "System Sans"
+        case .rounded: return "Rounded"
+        case .mono: return "Monospace"
+        case .serif: return "Serif"
+        }
+    }
+
+    public func nsFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
+        let base: NSFont
+        switch self {
+        case .system:
+            base = NSFont.systemFont(ofSize: size, weight: weight)
+        case .rounded:
+            let sys = NSFont.systemFont(ofSize: size, weight: weight)
+            if let desc = sys.fontDescriptor.withDesign(.rounded),
+               let font = NSFont(descriptor: desc, size: size) {
+                base = font
+            } else {
+                base = sys
+            }
+        case .mono:
+            base = NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+        case .serif:
+            let sys = NSFont.systemFont(ofSize: size, weight: weight)
+            if let desc = sys.fontDescriptor.withDesign(.serif),
+               let font = NSFont(descriptor: desc, size: size) {
+                base = font
+            } else {
+                base = NSFont(name: "Georgia", size: size) ?? sys
+            }
+        }
+
+        guard italic else { return base }
+        let italicDesc = base.fontDescriptor.withSymbolicTraits(
+            base.fontDescriptor.symbolicTraits.union(.italic)
+        )
+        return NSFont(descriptor: italicDesc, size: size) ?? NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
+    }
+}
+
+@MainActor
+public final class AppPreferences: ObservableObject {
+    private enum Keys {
+        static let selectedNoteIndex = "pip.selectedNoteIndex"
+        static let isFloating = "pip.isFloating"
+        static let appearanceMode = "pip.appearanceMode"
+        static let fontChoice = "pip.fontChoice"
+        static let fontSize = "pip.fontSize"
+        static let smartBullets = "pip.smartBullets"
+        static let toggleWindowHotkey = "pip.hotkey.toggleWindow"
+        static let toggleFloatingHotkey = "pip.hotkey.toggleFloating"
+        static let windowFrame = "pip.windowFrame"
+    }
+
+    private let defaults: UserDefaults
+
+    @Published public var selectedNoteIndex: Int {
+        didSet {
+            let clamped = max(0, min(NotePalette.slotCount - 1, selectedNoteIndex))
+            if clamped != selectedNoteIndex {
+                selectedNoteIndex = clamped
+                return
+            }
+            defaults.set(selectedNoteIndex, forKey: Keys.selectedNoteIndex)
+        }
+    }
+
+    @Published public var isFloating: Bool {
+        didSet { defaults.set(isFloating, forKey: Keys.isFloating) }
+    }
+
+    @Published public var appearanceMode: AppearanceMode {
+        didSet { defaults.set(appearanceMode.rawValue, forKey: Keys.appearanceMode) }
+    }
+
+    @Published public var fontChoice: FontChoice {
+        didSet { defaults.set(fontChoice.rawValue, forKey: Keys.fontChoice) }
+    }
+
+    @Published public var fontSize: Double {
+        didSet { defaults.set(fontSize, forKey: Keys.fontSize) }
+    }
+
+    @Published public var smartBullets: Bool {
+        didSet { defaults.set(smartBullets, forKey: Keys.smartBullets) }
+    }
+
+    @Published public var toggleWindowHotkey: KeyCombo {
+        didSet { Self.saveCombo(toggleWindowHotkey, forKey: Keys.toggleWindowHotkey, defaults: defaults) }
+    }
+
+    @Published public var toggleFloatingHotkey: KeyCombo {
+        didSet { Self.saveCombo(toggleFloatingHotkey, forKey: Keys.toggleFloatingHotkey, defaults: defaults) }
+    }
+
+    public var savedWindowFrame: NSRect? {
+        get {
+            guard let str = defaults.string(forKey: Keys.windowFrame) else { return nil }
+            let rect = NSRectFromString(str)
+            return rect.width >= 260 && rect.height >= 200 ? rect : nil
+        }
+        set {
+            if let rect = newValue {
+                defaults.set(NSStringFromRect(rect), forKey: Keys.windowFrame)
+            }
+        }
+    }
+
+    public var launchAtLogin: Bool {
+        get {
+            SMAppService.mainApp.status == .enabled
+        }
+        set {
+            do {
+                if newValue {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+                objectWillChange.send()
+            } catch {
+                // Ignored when running outside a bundled/registered app location.
+            }
+        }
+    }
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let storedIdx = defaults.object(forKey: Keys.selectedNoteIndex) as? Int ?? 0
+        self.selectedNoteIndex = max(0, min(NotePalette.slotCount - 1, storedIdx))
+        self.isFloating = defaults.bool(forKey: Keys.isFloating)
+
+        if let rawAppearance = defaults.string(forKey: Keys.appearanceMode),
+           let mode = AppearanceMode(rawValue: rawAppearance) {
+            self.appearanceMode = mode
+        } else {
+            self.appearanceMode = .system
+        }
+
+        if let rawFont = defaults.string(forKey: Keys.fontChoice),
+           let choice = FontChoice(rawValue: rawFont) {
+            self.fontChoice = choice
+        } else {
+            self.fontChoice = .system
+        }
+
+        let storedSize = defaults.double(forKey: Keys.fontSize)
+        self.fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : 14.5
+
+        if defaults.object(forKey: Keys.smartBullets) != nil {
+            self.smartBullets = defaults.bool(forKey: Keys.smartBullets)
+        } else {
+            self.smartBullets = true
+        }
+
+        self.toggleWindowHotkey = Self.loadCombo(forKey: Keys.toggleWindowHotkey, defaults: defaults)
+            ?? .defaultToggleWindow
+        self.toggleFloatingHotkey = Self.loadCombo(forKey: Keys.toggleFloatingHotkey, defaults: defaults)
+            ?? .defaultToggleFloating
+    }
+
+    private static func saveCombo(_ combo: KeyCombo, forKey key: String, defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(combo) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    private static func loadCombo(forKey key: String, defaults: UserDefaults) -> KeyCombo? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(KeyCombo.self, from: data)
+    }
+}

@@ -1,0 +1,61 @@
+name: Pip
+options:
+  bundleIdPrefix: com.pipnotes
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "15.0"
+  generateEmptyDirectories: false
+
+packages:
+  PipCore:
+    path: Packages/PipCore
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ENABLE_HARDENED_RUNTIME: YES
+
+targets:
+  Pip:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: PipApp/Sources
+      - path: PipApp/Resources/Assets.xcassets
+    info:
+      path: PipApp/Resources/Info.plist
+    dependencies:
+      - package: PipCore
+        product: PipCore
+      - sdk: Carbon.framework
+      - sdk: CloudKit.framework
+      - sdk: ServiceManagement.framework
+    settings:
+      base:
+        PRODUCT_NAME: Pip
+        PRODUCT_BUNDLE_IDENTIFIER: com.pipnotes.app
+        INFOPLIST_FILE: PipApp/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COMBINE_HIDPI_IMAGES: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+      configs:
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          ARCHS: "$(ARCHS_STANDARD)"
+          ONLY_ACTIVE_ARCH: NO
+
+schemes:
+  Pip:
+    build:
+      targets:
+        Pip: all
+    run:
+      config: Debug
+    archive:
+      config: Release

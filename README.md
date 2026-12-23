@@ -1,0 +1,73 @@
+# Pip
+
+A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, rebuilt from scratch in native AppKit + SwiftUI with an iOS-ready CloudKit sync core.
+
+## Highlights
+
+- **Menu Bar Only (No Dock Icon):** Runs purely as a menu bar utility (`LSUIElement = true`) while opening a real, moveable, resizable standalone window — never pinned awkwardly to the menu bar.
+- **Two Global Keyboard Shortcuts (Customizable in Settings):**
+  - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Pip to the front on your active Space, or hides it and returns focus straight back to your previous app.
+  - **Float / Unfloat (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — instantly pins or unpins Pip above all other windows.
+- **Clean, Footer-Free UI:**
+  - Rich darker accent-colored header bar with 7 centered dot tabs (empty ring, colored filled dot for notes with content, crisp haloed dot for the active note).
+  - No footer clutter and no awkward left-side close button — just your notes, plus subtle Pin and Settings buttons on the right.
+  - Full Light & Dark Mode support across all 7 curated color palettes.
+- **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
+- **Rich Text Tinted to Each Note:** `⌘B` bold and `⌘⇧H` headings automatically tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. Includes smart paste and optional auto-bullet lists (`- ` / `* ` → `• `).
+- **Ready for Your Future iOS App:** All data models, color palettes, semantic rich-text storage, atomic local persistence, and Apple `CKSyncEngine` CloudKit sync live in the shared cross-platform Swift Package `Packages/PipCore` (macOS 14+ & iOS 17+).
+
+---
+
+## Download Pre-Built `Pip.app`
+
+Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and uploads two artifacts:
+
+- **`Pip-macOS-dmg`** (`Pip.dmg` — drag `Pip.app` to Applications)
+- **`Pip-macOS-zip`** (`Pip-macOS.zip`)
+
+> **First Launch Note (Ad-Hoc Signed CI Build):** Because GitHub Actions builds are ad-hoc signed rather than Apple-notarized, macOS Gatekeeper may ask you to confirm on first open. Right-click `Pip.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Pip.app`), then launch normally.
+
+---
+
+## Building Locally in Xcode (and Enabling iCloud Sync)
+
+1. Install [XcodeGen](https://github.com/yonaskolb/XcodeGen) if you don't already have it:
+   ```bash
+   brew install xcodegen
+   ```
+2. Generate and open the Xcode project:
+   ```bash
+   xcodegen generate
+   open Pip.xcodeproj
+   ```
+3. Press **⌘R** to build and run.
+
+### Enabling iCloud Sync (Mac ↔ Future iOS App)
+
+Out of the box, Pip detects whether iCloud entitlements are present and safely runs in **Local-First Mode** (`~/Library/Application Support/Pip/notes.json`) so ad-hoc builds work immediately without crashing.
+
+To turn on live **iCloud / CloudKit** sync across your Mac and future iOS app:
+1. Open `Pip.xcodeproj` → select the **Pip** target → **Signing & Capabilities**.
+2. Choose your **Apple Developer Team** and set a unique **Bundle Identifier** (e.g., `com.yourname.pip`).
+3. Click **+ Capability → iCloud**, check **CloudKit**, and select/create a container (e.g., `iCloud.com.yourname.pip`). *(A reference entitlements template is included at `PipApp/Resources/Pip-iCloud.entitlements`.)*
+4. Build & run — `PipCore`'s `CloudKitNoteSyncEngine` automatically detects the CloudKit entitlement and starts syncing all 7 fixed notes (`pip-note-0` through `pip-note-6`) in the private `PipNotesZone`.
+
+When you build the companion iOS app later, add `Packages/PipCore` as a local Swift Package dependency and point the iOS target to the exact same iCloud container ID — syncing works automatically with zero schema changes.
+
+---
+
+## Keyboard Shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Bring to Front / Send to Back (Global) | `⌃⌥Space` *(customizable)* |
+| Toggle Float on Top (Global) | `⌃⌥F` *(customizable)* / `⌘⇧F` |
+| Switch to Note 1–7 | `⌘1` – `⌘7` |
+| Previous / Next Note | `⌘⇧[` / `⌘⇧]` (or `⌃⇧Tab` / `⌃Tab`) |
+| Bold (Accent Tinted) | `⌘B` |
+| Italic / Underline | `⌘I` / `⌘U` |
+| Heading / Strikethrough / Inline Code | `⌘⇧H` / `⌘⇧X` / `⌘⇧K` |
+| Add or Edit Link | `⌘K` |
+| Paste Plain Text | `⌘⇧V` |
+| Hide Window | `⌘W` |
+| Settings | `⌘,` |
