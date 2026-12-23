@@ -119,14 +119,7 @@ public struct PipLiquidGlassBottomBar: View {
             // 2. Resting selection pill inside the glass dock (fades out as the clear glass lens lifts)
             if !isDraggingLens {
                 Capsule()
-                    .fill(model.isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.66))
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                model.isDark ? Color.white.opacity(0.24) : Color.white.opacity(0.90),
-                                lineWidth: 0.75
-                            )
-                    )
+                    .fill(model.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.52))
                     .frame(width: segmentWidth, height: segmentHeight)
                     .position(x: lensX, y: dockHeight / 2)
                     .allowsHitTesting(false)

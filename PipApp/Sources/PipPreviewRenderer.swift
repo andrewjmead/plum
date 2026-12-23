@@ -57,6 +57,9 @@ public enum PipPreviewRenderer {
         contentView.frame = NSRect(origin: .zero, size: windowSize)
         contentView.appearance = NSAppearance(named: .aqua)
         contentView.layoutSubtreeIfNeeded()
+        if let tv = controller.activeTextView(), let lm = tv.layoutManager, let tc = tv.textContainer {
+            lm.ensureLayout(for: tc)
+        }
         contentView.displayIfNeeded()
 
         guard let rep = NSBitmapImageRep(

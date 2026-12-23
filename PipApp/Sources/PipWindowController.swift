@@ -265,8 +265,10 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
                 fontChoice: preferences.fontChoice,
                 fontSize: CGFloat(preferences.fontSize)
             )
+            textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: panel.frame.height)
             textView.smartBulletsEnabled = preferences.smartBullets
             textView.commandDelegate = self
+            textView.loadDocument(repository.note(at: idx).document)
 
             let scrollView = NSScrollView()
             scrollView.documentView = textView
@@ -298,7 +300,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     private func bindObservers() {
         repository.externalNoteUpdateSubject
-            .receive(on: DispatchQueue.main)
             .sink { [weak self] idx in
                 guard let self, (0..<self.textViews.count).contains(idx) else { return }
                 let doc = self.repository.note(at: idx).document
