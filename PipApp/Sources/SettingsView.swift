@@ -43,7 +43,7 @@ public struct SettingsView: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Toggle Float on Top")
+                        Text("Toggle Float Window")
                         Text("Pin or unpin Pip above other windows")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -93,6 +93,15 @@ public struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Virtual Space")
                         Text("Scroll past the end so the bottom of a note can reach the top of the window")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle(isOn: $preferences.crossfadeNotes) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Crossfade Between Notes")
+                        Text("Briefly fade from one note to the next when switching")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -157,6 +166,10 @@ public struct SettingsView: View {
                     ForEach(EditorShortcutAction.noteSlotActions) { action in
                         editorShortcutRow(for: action)
                     }
+                }
+
+                ForEach(EditorShortcutAction.noteManagementActions) { action in
+                    editorShortcutRow(for: action)
                 }
 
                 if preferences.hasCustomEditorShortcuts {

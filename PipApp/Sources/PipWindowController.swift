@@ -16,6 +16,14 @@ private final class WindowDragStripView: NSView {
 /// Custom NSScrollView that forwards clicks in empty overscroll / short-note space below
 /// the text directly to its `PipTextView` so clicking anywhere in the window focuses typing.
 private final class PipScrollView: NSScrollView {
+    /// False while this note fades out behind the incoming one, so a click during
+    /// the crossfade cannot land in an editor that is about to be hidden.
+    var acceptsMouse = true
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        acceptsMouse ? super.hitTest(point) : nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         if let tv = documentView as? PipTextView {
@@ -61,10 +69,13 @@ public final class PipScrollFadeView: NSView {
         CATransaction.commit()
     }
 
-    public func applyColor(_ baseColor: NSColor, isDark: Bool) {
+    /// Recolors the fade. A `fadeDuration` above zero blends from the color on screen,
+    /// in step with the crossfade between notes.
+    public func applyColor(_ baseColor: NSColor, isDark: Bool, fadeDuration: CFTimeInterval = 0) {
         let solid = baseColor.withAlphaComponent(isDark ? 0.90 : 0.92).cgColor
         let mid = baseColor.withAlphaComponent(isDark ? 0.72 : 0.78).cgColor
         let clear = baseColor.withAlphaComponent(0.0).cgColor
+        let displayedColors = gradientLayer.displayedValue(forKeyPath: "colors")
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -81,6 +92,42 @@ public final class PipScrollFadeView: NSView {
             gradientLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
         }
         CATransaction.commit()
+
+        if fadeDuration > 0 {
+            gradientLayer.fade("colors", from: displayedColors, duration: fadeDuration)
+        } else {
+            gradientLayer.removeFade("colors")
+        }
+    }
+}
+
+private extension CALayer {
+    private static func fadeKey(_ keyPath: String) -> String {
+        "pip.fade.\(keyPath)"
+    }
+
+    /// The value on screen now: mid-animation while one runs, otherwise the model value.
+    func displayedValue(forKeyPath keyPath: String) -> Any? {
+        (presentation() ?? self).value(forKeyPath: keyPath)
+    }
+
+    /// Animates `keyPath` from `from` to the layer's current model value, replacing a fade
+    /// already running on that key path. Pass `displayedValue(forKeyPath:)`, read before
+    /// changing the model, to continue from where an interrupted fade had reached.
+    func fade(_ keyPath: String, from: Any?, duration: CFTimeInterval) {
+        let animation = CABasicAnimation(keyPath: keyPath)
+        animation.fromValue = from
+        animation.duration = duration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        add(animation, forKey: Self.fadeKey(keyPath))
+    }
+
+    func removeFade(_ keyPath: String) {
+        removeAnimation(forKey: Self.fadeKey(keyPath))
+    }
+
+    func isFading(_ keyPath: String) -> Bool {
+        animation(forKey: Self.fadeKey(keyPath)) != nil
     }
 }
 
@@ -134,6 +181,14 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private let editorDeckContainer = NSView()
     private let topFadeView = PipScrollFadeView(edge: .top)
     private let bottomFadeView = PipScrollFadeView(edge: .bottom)
+    /// The same two fades along the scroller's strip on the trailing edge, placed under the
+    /// editors instead of over them. The background fades without a seam, and the scroll bar,
+    /// drawn above these, keeps its full strength.
+    private let topFadeUnderScroller = PipScrollFadeView(edge: .top)
+    private let bottomFadeUnderScroller = PipScrollFadeView(edge: .bottom)
+    private var fadeViews: [PipScrollFadeView] {
+        [topFadeView, bottomFadeView, topFadeUnderScroller, bottomFadeUnderScroller]
+    }
     private let topDragStrip = WindowDragStripView()
     private let bottomDragStrip = WindowDragStripView()
 
@@ -177,6 +232,9 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Width of the trailing strip the overlay scroller draws in.
+    private static let scrollerStripWidth = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay)
+
     private static func defaultCenteredFrame() -> NSRect {
         let size = NSSize(width: 468, height: 442)
         if let screen = NSScreen.main?.visibleFrame {
@@ -202,8 +260,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         editorDeckContainer.wantsLayer = true
         editorDeckContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        topFadeView.translatesAutoresizingMaskIntoConstraints = false
-        bottomFadeView.translatesAutoresizingMaskIntoConstraints = false
+        fadeViews.forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
         topDragStrip.translatesAutoresizingMaskIntoConstraints = false
         bottomDragStrip.translatesAutoresizingMaskIntoConstraints = false
 
@@ -220,6 +277,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
         rootContainer.addSubview(visualEffectBackdrop)
         rootContainer.addSubview(tintWashView)
+        rootContainer.addSubview(topFadeUnderScroller)
+        rootContainer.addSubview(bottomFadeUnderScroller)
         rootContainer.addSubview(editorDeckContainer)
         rootContainer.addSubview(topFadeView)
         rootContainer.addSubview(bottomFadeView)
@@ -245,10 +304,22 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             editorDeckContainer.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
             editorDeckContainer.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
 
+            // Over the editors, both fades stop short of the scroller's strip on the trailing
+            // edge; their `UnderScroller` twins continue them along that strip beneath the editors.
             topFadeView.topAnchor.constraint(equalTo: rootContainer.topAnchor),
             topFadeView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
-            topFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            topFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor, constant: -Self.scrollerStripWidth),
             topFadeView.heightAnchor.constraint(equalToConstant: 28),
+
+            topFadeUnderScroller.topAnchor.constraint(equalTo: topFadeView.topAnchor),
+            topFadeUnderScroller.bottomAnchor.constraint(equalTo: topFadeView.bottomAnchor),
+            topFadeUnderScroller.leadingAnchor.constraint(equalTo: topFadeView.trailingAnchor),
+            topFadeUnderScroller.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+
+            bottomFadeUnderScroller.topAnchor.constraint(equalTo: bottomFadeView.topAnchor),
+            bottomFadeUnderScroller.bottomAnchor.constraint(equalTo: bottomFadeView.bottomAnchor),
+            bottomFadeUnderScroller.leadingAnchor.constraint(equalTo: bottomFadeView.trailingAnchor),
+            bottomFadeUnderScroller.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
 
             // Top 28pt drag handle
             topDragStrip.topAnchor.constraint(equalTo: rootContainer.topAnchor),
@@ -257,7 +328,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             topDragStrip.heightAnchor.constraint(equalToConstant: 28),
 
             bottomFadeView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
-            bottomFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            bottomFadeView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor, constant: -Self.scrollerStripWidth),
             bottomFadeView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
             bottomFadeView.heightAnchor.constraint(equalToConstant: 104),
 
@@ -399,8 +470,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     // MARK: - Scroll Fade & Virtual Space
 
     private func updateFadeVisibility(_ visible: Bool) {
-        topFadeView.isHidden = !visible
-        bottomFadeView.isHidden = !visible
+        fadeViews.forEach { $0.isHidden = !visible }
         updateVirtualSpace(preferences.virtualSpaceEnabled, fadeVisibleOverride: visible)
     }
 
@@ -478,7 +548,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
         let floatCombo = preferences.toggleFloatingHotkey
         let floatItem = NSMenuItem(
-            title: "Float on Top",
+            title: "Float Window",
             action: #selector(menuActionToggleFloating),
             keyEquivalent: floatCombo.menuKeyEquivalent
         )
@@ -487,7 +557,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         floatItem.state = preferences.isFloating ? .on : .off
         floatItem.image = NSImage(
             systemSymbolName: preferences.isFloating ? "pin.fill" : "pin",
-            accessibilityDescription: "Float on Top"
+            accessibilityDescription: "Float Window"
         )
         menu.addItem(floatItem)
 
@@ -566,18 +636,89 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         let previous = preferences.selectedNoteIndex
         preferences.selectedNoteIndex = clamped
 
-        if previous != clamped, (0..<scrollViews.count).contains(previous) {
-            scrollViews[previous].isHidden = true
-        }
-        for (idx, sv) in scrollViews.enumerated() {
-            sv.isHidden = (idx != clamped)
-        }
-
-        refreshChrome()
+        let shouldCrossfade = preferences.crossfadeNotes && previous != clamped && window?.isVisible == true
+        let fadeDuration = shouldCrossfade ? Self.crossfadeDuration : 0
+        showEditor(at: clamped, fadeDuration: fadeDuration)
+        refreshChrome(fadeDuration: fadeDuration)
 
         if focusEditor {
             focusActiveEditor()
         }
+    }
+
+    private static let crossfadeDuration: CFTimeInterval = 0.15
+
+    /// Shows one note's editor and hides the others, fading between them when `fadeDuration`
+    /// is above zero. A fade interrupted by the next switch continues from where it had reached.
+    private func showEditor(at index: Int, fadeDuration: CFTimeInterval) {
+        guard fadeDuration > 0 else {
+            for (idx, scrollView) in scrollViews.enumerated() {
+                scrollView.layer?.removeFade("opacity")
+                scrollView.alphaValue = 1
+                scrollView.acceptsMouse = true
+                scrollView.isHidden = (idx != index)
+            }
+            return
+        }
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            self?.hideFadedOutEditors()
+        }
+        for (idx, scrollView) in scrollViews.enumerated() {
+            let isIncoming = (idx == index)
+            scrollView.acceptsMouse = isIncoming
+            if scrollView.isHidden && !isIncoming { continue }
+
+            let displayedOpacity: Any? = scrollView.isHidden
+                ? Float(0)
+                : scrollView.layer?.displayedValue(forKeyPath: "opacity")
+            scrollView.isHidden = false
+            scrollView.alphaValue = isIncoming ? 1 : 0
+            scrollView.layer?.fade("opacity", from: displayedOpacity, duration: fadeDuration)
+        }
+        CATransaction.commit()
+    }
+
+    /// Hides every editor that has finished fading out. An editor that a newer switch
+    /// is still fading is left for that switch's completion.
+    private func hideFadedOutEditors() {
+        let active = preferences.selectedNoteIndex
+        for (idx, scrollView) in scrollViews.enumerated() where idx != active && !scrollView.isHidden {
+            if scrollView.layer?.isFading("opacity") == true { continue }
+            scrollView.isHidden = true
+            scrollView.alphaValue = 1
+            scrollView.acceptsMouse = true
+        }
+    }
+
+    /// Jumps to the first note with no content, or shakes the window when all seven are used.
+    public func selectFirstEmptyNote() {
+        guard let firstEmpty = repository.notes.first(where: \.isEmpty) else {
+            shakeWindow()
+            return
+        }
+        selectNote(at: firstEmpty.index, focusEditor: true)
+    }
+
+    private func shakeWindow() {
+        guard let window, window.isVisible else { return }
+        let frame = window.frame
+        let offset: CGFloat = 9
+
+        let path = CGMutablePath()
+        path.move(to: frame.origin)
+        for _ in 0..<3 {
+            path.addLine(to: CGPoint(x: frame.minX - offset, y: frame.minY))
+            path.addLine(to: CGPoint(x: frame.minX + offset, y: frame.minY))
+        }
+        path.addLine(to: frame.origin)
+
+        let shake = CAKeyframeAnimation()
+        shake.path = path
+        shake.duration = 0.32
+        window.animations = ["frameOrigin": shake]
+        window.animator().setFrameOrigin(frame.origin)
     }
 
     public func selectNextNote() {
@@ -631,9 +772,12 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         }
     }
 
+    /// `fadeDuration` above zero blends the window tint from the color on screen,
+    /// in step with the crossfade between notes.
     private func refreshChrome(
         appearanceModeOverride: AppearanceMode? = nil,
-        isFloatingOverride: Bool? = nil
+        isFloatingOverride: Bool? = nil,
+        fadeDuration: CFTimeInterval = 0
     ) {
         let idx = preferences.selectedNoteIndex
         let mode = appearanceModeOverride ?? preferences.appearanceMode
@@ -642,9 +786,16 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
 
         let washAlpha: CGFloat = isDark ? 0.84 : 0.78
+        let displayedWash = tintWashView.layer?.displayedValue(forKeyPath: "backgroundColor")
         tintWashView.layer?.backgroundColor = colors.canvasBackground.nsColor.withAlphaComponent(washAlpha).cgColor
-        topFadeView.applyColor(colors.canvasBackground.nsColor, isDark: isDark)
-        bottomFadeView.applyColor(colors.canvasBackground.nsColor, isDark: isDark)
+        if fadeDuration > 0 {
+            tintWashView.layer?.fade("backgroundColor", from: displayedWash, duration: fadeDuration)
+        } else {
+            tintWashView.layer?.removeFade("backgroundColor")
+        }
+        fadeViews.forEach {
+            $0.applyColor(colors.canvasBackground.nsColor, isDark: isDark, fadeDuration: fadeDuration)
+        }
 
         bottomBarModel.activeIndex = idx
         bottomBarModel.notes = repository.notes
@@ -692,6 +843,10 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     public func pipTextViewDidRequestSelectPreviousSlot(_ textView: PipTextView) {
         selectPreviousNote()
+    }
+
+    public func pipTextViewDidRequestSelectFirstEmptySlot(_ textView: PipTextView) {
+        selectFirstEmptyNote()
     }
 
     public func pipTextViewDidRequestToggleFloating(_ textView: PipTextView) {

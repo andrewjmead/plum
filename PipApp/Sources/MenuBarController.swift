@@ -70,7 +70,7 @@ public final class MenuBarController: NSObject {
 
         let floatCombo = preferences.toggleFloatingHotkey
         let floatItem = NSMenuItem(
-            title: "Float on Top",
+            title: "Float Window",
             action: #selector(menuToggleFloating),
             keyEquivalent: floatCombo.menuKeyEquivalent
         )

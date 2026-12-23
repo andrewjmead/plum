@@ -8,6 +8,7 @@ public protocol PipTextViewCommandDelegate: AnyObject {
     func pipTextView(_ textView: PipTextView, didRequestSelectSlot index: Int)
     func pipTextViewDidRequestSelectNextSlot(_ textView: PipTextView)
     func pipTextViewDidRequestSelectPreviousSlot(_ textView: PipTextView)
+    func pipTextViewDidRequestSelectFirstEmptySlot(_ textView: PipTextView)
     func pipTextViewDidRequestToggleFloating(_ textView: PipTextView)
     func pipTextViewDidRequestOpenSettings(_ textView: PipTextView)
     func pipTextViewDidRequestHideWindow(_ textView: PipTextView)
@@ -124,7 +125,20 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
 
     public override func setFrameSize(_ newSize: NSSize) {
         let widthChanged = abs(newSize.width - frame.width) > 0.5
+
+        // AppKit scrolls the caret into view whenever a text view is resized. That helps while
+        // the user drags the window's edge, but the layout pass that first sizes the window
+        // would use it to push the visible note's first line under the top fade. Outside a
+        // live resize, keep the scroll position where it was.
+        let clipView = inLiveResize ? nil : enclosingScrollView?.contentView
+        let scrollOrigin = clipView?.bounds.origin
         super.setFrameSize(newSize)
+        if let clipView, let scrollOrigin, clipView.bounds.origin != scrollOrigin {
+            let restored = clipView.constrainBoundsRect(NSRect(origin: scrollOrigin, size: clipView.bounds.size))
+            clipView.scroll(to: restored.origin)
+            enclosingScrollView?.reflectScrolledClipView(clipView)
+        }
+
         if widthChanged && !isUpdatingDocumentHeight {
             updateDocumentHeight()
         }
@@ -435,6 +449,23 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
         didChangeText()
     }
 
+    /// Deletes everything in the note as one undoable edit.
+    public func clearNote() {
+        guard let storage = textStorage, storage.length > 0 else { return }
+        let fullRange = NSRange(location: 0, length: storage.length)
+        guard shouldChangeText(in: fullRange, replacementString: "") else { return }
+        storage.replaceCharacters(in: fullRange, with: "")
+        setSelectedRange(NSRange(location: 0, length: 0))
+        typingAttributes = RichTextBridge.attributes(
+            for: [],
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
+        didChangeText()
+        undoManager?.setActionName("Clear Note")
+    }
+
     // MARK: - Smart Paste (Preserves Bold/Italic/Links, Strips Foreign Junk)
 
     public override func paste(_ sender: Any?) {
@@ -597,6 +628,10 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
                 promptForLink()
             case .pastePlainText:
                 pasteAsPlainText(nil)
+            case .firstEmptyNote:
+                commandDelegate?.pipTextViewDidRequestSelectFirstEmptySlot(self)
+            case .clearNote:
+                clearNote()
             default:
                 if let idx = action.noteSlotIndex {
                     commandDelegate?.pipTextView(self, didRequestSelectSlot: idx)

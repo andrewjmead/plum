@@ -184,6 +184,8 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
     case selectNote5
     case selectNote6
     case selectNote7
+    case firstEmptyNote
+    case clearNote
 
     public var id: String { rawValue }
 
@@ -206,6 +208,8 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
         case .selectNote5: return "Note 5 (Indigo)"
         case .selectNote6: return "Note 6 (Sky)"
         case .selectNote7: return "Note 7 (Sage)"
+        case .firstEmptyNote: return "Go to First Empty Note"
+        case .clearNote: return "Clear Current Note"
         }
     }
 
@@ -245,6 +249,10 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
             return KeyCombo(keyCode: UInt32(kVK_ANSI_6), carbonModifiers: UInt32(cmdKey))
         case .selectNote7:
             return KeyCombo(keyCode: UInt32(kVK_ANSI_7), carbonModifiers: UInt32(cmdKey))
+        case .firstEmptyNote:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_N), carbonModifiers: UInt32(cmdKey))
+        case .clearNote:
+            return KeyCombo(keyCode: UInt32(kVK_ANSI_N), carbonModifiers: UInt32(cmdKey | shiftKey))
         }
     }
 
@@ -258,6 +266,10 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
     public static let noteSlotActions: [EditorShortcutAction] = [
         .selectNote1, .selectNote2, .selectNote3, .selectNote4,
         .selectNote5, .selectNote6, .selectNote7
+    ]
+
+    public static let noteManagementActions: [EditorShortcutAction] = [
+        .firstEmptyNote, .clearNote
     ]
 
     public var noteSlotIndex: Int? {
@@ -380,6 +392,7 @@ public final class AppPreferences: ObservableObject {
         static let smartBullets = "pip.smartBullets"
         static let showScrollFade = "pip.showScrollFade"
         static let virtualSpaceEnabled = "pip.virtualSpaceEnabled"
+        static let crossfadeNotes = "pip.crossfadeNotes"
         static let toggleWindowHotkey = "pip.hotkey.toggleWindow"
         static let toggleFloatingHotkey = "pip.hotkey.toggleFloating"
         static let editorShortcuts = "pip.hotkey.editorShortcuts"
@@ -425,6 +438,10 @@ public final class AppPreferences: ObservableObject {
 
     @Published public var virtualSpaceEnabled: Bool {
         didSet { defaults.set(virtualSpaceEnabled, forKey: Keys.virtualSpaceEnabled) }
+    }
+
+    @Published public var crossfadeNotes: Bool {
+        didSet { defaults.set(crossfadeNotes, forKey: Keys.crossfadeNotes) }
     }
 
     @Published public var toggleWindowHotkey: KeyCombo {
@@ -535,6 +552,12 @@ public final class AppPreferences: ObservableObject {
         }
 
         self.virtualSpaceEnabled = defaults.bool(forKey: Keys.virtualSpaceEnabled)
+
+        if defaults.object(forKey: Keys.crossfadeNotes) != nil {
+            self.crossfadeNotes = defaults.bool(forKey: Keys.crossfadeNotes)
+        } else {
+            self.crossfadeNotes = true
+        }
 
         self.toggleWindowHotkey = Self.loadCombo(forKey: Keys.toggleWindowHotkey, defaults: defaults)
             ?? .defaultToggleWindow

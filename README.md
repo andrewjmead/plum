@@ -11,7 +11,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 - **Liquid Glass, Chromeless UI:**
   - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
   - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
-  - Aligned 40×40 circular bottom-right `…` glass button housing **Float on Top**, **Settings…**, and **Close** in a native macOS menu.
+  - Aligned 40×40 circular bottom-right `…` glass button housing **Float Window**, **Settings…**, and **Close** in a native macOS menu.
   - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
 - **Rich Text Tinted to Each Note:** `⌘B` bold and `⌘⇧H` headings automatically tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. Includes smart paste and optional auto-bullet lists (`- ` / `* ` → `• `).
@@ -62,9 +62,11 @@ When you build the companion iOS app later, add `Packages/PipCore` as a local Sw
 | Action | Shortcut |
 | --- | --- |
 | Bring to Front / Send to Back (Global) | `⌃⌥Space` *(customizable)* |
-| Toggle Float on Top (Global) | `⌃⌥F` *(customizable)* / `⌘⇧F` |
+| Toggle Float Window (Global) | `⌃⌥F` *(customizable)* / `⌘⇧F` |
 | Switch to Note 1–7 | `⌘1` – `⌘7` |
 | Previous / Next Note | `⌘⇧[` / `⌘⇧]` (or `⌃⇧Tab` / `⌃Tab`) |
+| Go to First Empty Note (shakes the window when all 7 are used) | `⌘N` |
+| Clear Current Note (undo with `⌘Z`) | `⌘⇧N` |
 | Bold (Accent Tinted) | `⌘B` |
 | Italic / Underline | `⌘I` / `⌘U` |
 | Heading / Strikethrough / Inline Code | `⌘⇧H` / `⌘⇧X` / `⌘⇧K` |

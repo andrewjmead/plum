@@ -133,6 +133,10 @@ public struct PipLiquidGlassBottomBar: View {
                 .frame(width: pillWidth, height: pillHeight)
                 .position(x: currentPillCenterX, y: dockHeight / 2)
                 .allowsHitTesting(false)
+                // While scrubbing, the pill and its tint follow the pointer with no animation:
+                // a spring restarted at every slot crossing leaves both trailing behind it.
+                // Keyboard and click switches still glide.
+                .animation(isDraggingPill ? nil : Self.settleSpring, value: model.activeIndex)
 
             // Seven flat colored dot indicators rendered crisp ON TOP of the selection pill
             HStack(spacing: 0) {
@@ -179,8 +183,10 @@ public struct PipLiquidGlassBottomBar: View {
                     }
                 }
         )
-        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.82), value: model.activeIndex)
+        .animation(Self.settleSpring, value: model.activeIndex)
     }
+
+    private static let settleSpring = Animation.interactiveSpring(response: 0.24, dampingFraction: 0.82)
 
     @ViewBuilder
     private func dotSegmentView(for idx: Int) -> some View {
