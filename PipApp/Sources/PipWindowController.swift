@@ -437,12 +437,25 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         closeItem.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")
         menu.addItem(closeItem)
 
-        // Position neatly right above the bottom-right 40x40 circular "..." glass button.
+        // Measure the menu so its bottom-right aligns flush with the top-right of the "..." button
+        // (+ 8pt vertical gap), keeping the button 100% visible and the menu inside the window.
+        menu.update()
+        let measured = menu.size
+        let menuWidth = measured.width > 0 ? measured.width : 196
+        let menuHeight = measured.height > 0 ? measured.height : 108
+
         let buttonDiameter: CGFloat = 40
         let edgeInset: CGFloat = 14
+        let gapAboveButton: CGFloat = 8
+
+        let buttonRightX = rootContainer.bounds.width - edgeInset
+        let buttonTopY = edgeInset + buttonDiameter
+
+        // NSMenu.popUp(positioning: nil, at:in:) places the menu's TOP-LEFT corner at `anchorPoint`
+        // in a non-flipped view, so adding menuHeight lifts the menu's bottom edge to `buttonTopY + gapAboveButton`.
         let anchorPoint = NSPoint(
-            x: rootContainer.bounds.width - edgeInset - buttonDiameter,
-            y: edgeInset + buttonDiameter + 6
+            x: max(edgeInset, buttonRightX - menuWidth),
+            y: min(rootContainer.bounds.height - edgeInset, buttonTopY + gapAboveButton + menuHeight)
         )
         menu.popUp(positioning: nil, at: anchorPoint, in: rootContainer)
     }

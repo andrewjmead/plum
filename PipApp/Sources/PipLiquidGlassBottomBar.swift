@@ -18,9 +18,10 @@ public final class PipBottomBarModel: ObservableObject {
 }
 
 /// Native macOS 26 Liquid Glass bottom overlay containing:
-/// - Centered 40pt floating Liquid Glass dot dock (`GlassEffectContainer` + `.glassEffect(.regular, in: .capsule)`
-///   applied directly around the 7 flat dots so the glass sits behind the dots, never over them)
-/// - Interactive draggable Liquid Glass lens that lifts, expands, and glides across the 7 dots while scrubbing
+/// - Centered 40pt floating Liquid Glass dot dock (`GlassEffectContainer` + `.glassEffect(.regular, in: .capsule)`)
+/// - Persistent active-note tinted selection pill sitting BEHIND the 7 dots so every dot stays 100% visible
+///   at rest and while scrubbing across notes, smoothly gliding and snapping to the released slot
+/// - Strict dot semantics: filled circle ONLY for notes with content; hollow ring for empty notes (even when active)
 /// - Aligned 40x40 bottom-right full-circle clickable Liquid Glass "..." button opening a native macOS `NSMenu`
 public struct PipLiquidGlassBottomBar: View {
     @ObservedObject var model: PipBottomBarModel
@@ -32,7 +33,7 @@ public struct PipLiquidGlassBottomBar: View {
     private let dotDiameter: CGFloat = 11
 
     @State private var dragCenterX: CGFloat? = nil
-    @State private var isDraggingLens: Bool = false
+    @State private var isDraggingPill: Bool = false
     @State private var hoveredIndex: Int? = nil
 
     private var dockWidth: CGFloat {
@@ -43,13 +44,17 @@ public struct PipLiquidGlassBottomBar: View {
         dockPadding + (CGFloat(index) + 0.5) * segmentWidth
     }
 
-    private var currentLensCenterX: CGFloat {
+    private var currentPillCenterX: CGFloat {
         if let dragX = dragCenterX {
-            let minX = centerX(for: 0) - 4
-            let maxX = centerX(for: NotePalette.slotCount - 1) + 4
+            let minX = centerX(for: 0)
+            let maxX = centerX(for: NotePalette.slotCount - 1)
             return min(max(dragX, minX), maxX)
         }
         return centerX(for: model.activeIndex)
+    }
+
+    private var activeDotColor: Color {
+        NotePalette.palette(for: model.activeIndex).dotSwatch.swiftUIColor
     }
 
     public var body: some View {
@@ -73,16 +78,6 @@ public struct PipLiquidGlassBottomBar: View {
             ZStack {
                 dockInteractiveContent
                     .glassEffect(.regular, in: .capsule)
-                    .overlay {
-                        if isDraggingLens {
-                            Color.clear
-                                .frame(width: 46, height: 38)
-                                .glassEffect(.clear.interactive(), in: .capsule)
-                                .position(x: currentLensCenterX, y: dockHeight / 2)
-                                .allowsHitTesting(false)
-                                .transition(.scale(scale: 0.88).combined(with: .opacity))
-                        }
-                    }
 
                 HStack {
                     Spacer(minLength: 0)
@@ -99,19 +94,6 @@ public struct PipLiquidGlassBottomBar: View {
             dockInteractiveContent
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(model.isDark ? 0.14 : 0.65), lineWidth: 0.75))
-                .overlay {
-                    if isDraggingLens {
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(Color.white.opacity(model.isDark ? 0.30 : 0.85), lineWidth: 1)
-                            )
-                            .frame(width: 46, height: 38)
-                            .position(x: currentLensCenterX, y: dockHeight / 2)
-                            .allowsHitTesting(false)
-                    }
-                }
 
             HStack {
                 Spacer(minLength: 0)
@@ -120,20 +102,37 @@ public struct PipLiquidGlassBottomBar: View {
         }
     }
 
-    // MARK: - 7-Dot Interactive Dock Content (Rendered ON TOP of Liquid Glass)
+    // MARK: - 7-Dot Interactive Dock (Selection Pill Behind Dots, Never Covering Them)
 
     private var dockInteractiveContent: some View {
-        ZStack(alignment: .leading) {
-            // Subtle resting selection pill inside the glass dock (fades out while the clear lens lifts)
-            if !isDraggingLens {
-                Capsule()
-                    .fill(model.isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.56))
-                    .frame(width: segmentWidth, height: segmentHeight)
-                    .position(x: currentLensCenterX, y: dockHeight / 2)
-                    .allowsHitTesting(false)
-            }
+        let pillWidth: CGFloat = isDraggingPill ? 38 : segmentWidth
+        let pillHeight: CGFloat = isDraggingPill ? 34 : segmentHeight
+        let fillOpacity: Double = model.isDark
+            ? (isDraggingPill ? 0.34 : 0.26)
+            : (isDraggingPill ? 0.28 : 0.20)
+        let borderOpacity: Double = model.isDark
+            ? (isDraggingPill ? 0.80 : 0.65)
+            : (isDraggingPill ? 0.72 : 0.52)
 
-            // Seven flat colored dot indicators
+        return ZStack(alignment: .leading) {
+            // Single persistent selection pill sitting BEHIND the 7 dots — never inserted/removed,
+            // so it smoothly glides with drag and settles cleanly right onto the released slot.
+            Capsule()
+                .fill(activeDotColor.opacity(fillOpacity))
+                .overlay(
+                    Capsule()
+                        .strokeBorder(activeDotColor.opacity(borderOpacity), lineWidth: 1.25)
+                )
+                .shadow(
+                    color: activeDotColor.opacity(isDraggingPill ? 0.28 : 0.12),
+                    radius: isDraggingPill ? 5 : 2,
+                    y: isDraggingPill ? 1.5 : 0.5
+                )
+                .frame(width: pillWidth, height: pillHeight)
+                .position(x: currentPillCenterX, y: dockHeight / 2)
+                .allowsHitTesting(false)
+
+            // Seven flat colored dot indicators rendered crisp ON TOP of the selection pill
             HStack(spacing: 0) {
                 ForEach(0..<NotePalette.slotCount, id: \.self) { idx in
                     dotSegmentView(for: idx)
@@ -154,12 +153,14 @@ public struct PipLiquidGlassBottomBar: View {
                 .onChanged { value in
                     let locationX = value.location.x
                     let movedEnough = abs(value.translation.width) > 3 || abs(value.translation.height) > 3
-                    if movedEnough && !isDraggingLens {
-                        withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.76)) {
-                            isDraggingLens = true
+                    if movedEnough && !isDraggingPill {
+                        withAnimation(.interactiveSpring(response: 0.20, dampingFraction: 0.80)) {
+                            isDraggingPill = true
                         }
                     }
-                    dragCenterX = locationX
+                    if isDraggingPill || movedEnough {
+                        dragCenterX = locationX
+                    }
                     let targetIndex = slotIndex(forLocalX: locationX)
                     if targetIndex != model.activeIndex {
                         model.onSelectSlot?(targetIndex)
@@ -170,13 +171,13 @@ public struct PipLiquidGlassBottomBar: View {
                     if targetIndex != model.activeIndex {
                         model.onSelectSlot?(targetIndex)
                     }
-                    withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.78)) {
-                        isDraggingLens = false
+                    withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.82)) {
+                        isDraggingPill = false
                         dragCenterX = nil
                     }
                 }
         )
-        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.80), value: model.activeIndex)
+        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.82), value: model.activeIndex)
     }
 
     @ViewBuilder
@@ -185,7 +186,7 @@ public struct PipLiquidGlassBottomBar: View {
         let palette = NotePalette.palette(for: idx)
         let isActive = (idx == model.activeIndex)
         let hasContent = !note.isEmpty
-        let isHovered = (hoveredIndex == idx) && !isActive && !isDraggingLens
+        let isHovered = (hoveredIndex == idx) && !isActive && !isDraggingPill
 
         ZStack {
             if isHovered {
@@ -193,18 +194,21 @@ public struct PipLiquidGlassBottomBar: View {
                     .fill(model.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
             }
 
-            if isActive || hasContent {
+            // Filled dot is strictly reserved for notes with content;
+            // empty notes ALWAYS stay hollow rings even when selected.
+            if hasContent {
                 Circle()
                     .fill(palette.dotSwatch.swiftUIColor)
                     .frame(width: dotDiameter, height: dotDiameter)
-                    .scaleEffect(isDraggingLens && isActive ? 1.15 : 1.0)
+                    .scaleEffect(isActive ? (isDraggingPill ? 1.18 : 1.08) : 1.0)
             } else {
                 Circle()
                     .strokeBorder(
-                        palette.dotSwatch.swiftUIColor.opacity(isHovered ? 1.0 : 0.85),
-                        lineWidth: 1.75
+                        palette.dotSwatch.swiftUIColor.opacity(isActive ? 1.0 : (isHovered ? 0.95 : 0.82)),
+                        lineWidth: isActive ? 2.1 : 1.75
                     )
                     .frame(width: dotDiameter, height: dotDiameter)
+                    .scaleEffect(isActive ? (isDraggingPill ? 1.18 : 1.08) : 1.0)
             }
         }
     }
