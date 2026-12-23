@@ -401,13 +401,20 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     private func updateFadeVisibility(_ visible: Bool) {
         topFadeView.isHidden = !visible
         bottomFadeView.isHidden = !visible
+        updateVirtualSpace(preferences.virtualSpaceEnabled, fadeVisibleOverride: visible)
     }
 
-    private func updateVirtualSpace(_ enabled: Bool) {
+    private func updateVirtualSpace(_ enabled: Bool, fadeVisibleOverride: Bool? = nil) {
+        let fadeOn = fadeVisibleOverride ?? preferences.showScrollFade
         let viewportHeight = max(240, window?.contentView?.bounds.height ?? window?.frame.height ?? 442)
-        let extraBottom: CGFloat = enabled ? max(68, viewportHeight - 56) : 68
+        let normalBottomClearance: CGFloat = fadeOn ? 112 : 72
+        let extraBottom: CGFloat = enabled ? max(normalBottomClearance, viewportHeight - 56) : normalBottomClearance
+        let safeTop: CGFloat = fadeOn ? 34 : 16
+        let safeBottom: CGFloat = normalBottomClearance
 
         for (idx, textView) in textViews.enumerated() {
+            textView.safeTopInset = safeTop
+            textView.safeBottomInset = safeBottom
             textView.minimumViewportHeight = viewportHeight
             textView.extraBottomPadding = extraBottom
             textView.updateDocumentHeight()

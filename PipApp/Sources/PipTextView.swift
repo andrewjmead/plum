@@ -26,15 +26,19 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
     public private(set) var editorFontSize: CGFloat
     public var smartBulletsEnabled: Bool = true
 
-    /// Extra space below the last line of text (68pt normally to clear the floating bottom dock,
+    /// Extra space below the last line of text (clears bottom fade + dock normally,
     /// or `viewportHeight - 56` when Virtual Space is enabled) without shrinking NSScrollView's scroller track.
-    public var extraBottomPadding: CGFloat = 68 {
+    public var extraBottomPadding: CGFloat = 112 {
         didSet {
             if abs(extraBottomPadding - oldValue) > 0.5 {
                 updateDocumentHeight()
             }
         }
     }
+
+    /// Vertical safe insets keeping the active caret line cleanly outside top/bottom scroll fades.
+    public var safeTopInset: CGFloat = 34
+    public var safeBottomInset: CGFloat = 112
 
     public var minimumViewportHeight: CGFloat = 442 {
         didSet {
@@ -136,6 +140,80 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
         }
     }
 
+    public override func setSelectedRanges(
+        _ ranges: [NSValue],
+        affinity: NSSelectionAffinity,
+        stillSelecting stillSelectingFlag: Bool
+    ) {
+        let previous = selectedRange()
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        guard !isProgrammaticUpdate, !stillSelectingFlag else { return }
+        if selectedRange() != previous {
+            ensureCaretInUnfadedZone()
+        }
+    }
+
+    public override func scrollRangeToVisible(_ range: NSRange) {
+        super.scrollRangeToVisible(range)
+        guard !isProgrammaticUpdate else { return }
+        ensureCaretInUnfadedZone()
+    }
+
+    /// Ensures the line containing the caret sits cleanly inside the unfaded reading area
+    /// (below the top fade and above the bottom fade / floating dock).
+    public func ensureCaretInUnfadedZone() {
+        guard let scrollView = enclosingScrollView,
+              let lineRect = caretLineRectInView() else { return }
+
+        let clipView = scrollView.contentView
+        let viewportHeight = clipView.bounds.height
+        guard viewportHeight > 40 else { return }
+
+        let topMargin = min(safeTopInset, max(0, (viewportHeight - lineRect.height) * 0.3))
+        let bottomMargin = min(safeBottomInset, max(0, viewportHeight - topMargin - lineRect.height - 8))
+
+        let visibleMinY = clipView.bounds.minY + topMargin
+        let visibleMaxY = clipView.bounds.maxY - bottomMargin
+        let maxScrollY = max(0, frame.height - viewportHeight)
+
+        var targetY: CGFloat?
+        if lineRect.maxY > visibleMaxY {
+            targetY = min(maxScrollY, lineRect.maxY - (viewportHeight - bottomMargin))
+        } else if lineRect.minY < visibleMinY {
+            targetY = max(0, lineRect.minY - topMargin)
+        }
+
+        if let targetY, abs(targetY - clipView.bounds.origin.y) > 0.5 {
+            clipView.scroll(to: NSPoint(x: clipView.bounds.origin.x, y: targetY))
+            scrollView.reflectScrolledClipView(clipView)
+        }
+    }
+
+    private func caretLineRectInView() -> NSRect? {
+        guard let layoutManager, let textContainer else { return nil }
+        layoutManager.ensureLayout(for: textContainer)
+
+        let storageLen = textStorage?.length ?? 0
+        let sel = selectedRange()
+        let loc = min(sel.location, storageLen)
+        let origin = textContainerOrigin
+
+        var rect: NSRect
+        if loc == storageLen && layoutManager.extraLineFragmentRect.height > 0 {
+            rect = layoutManager.extraLineFragmentRect
+        } else if storageLen == 0 {
+            rect = NSRect(x: 0, y: 0, width: 2, height: max(20, editorFontSize * 1.45))
+        } else {
+            let safeCharIdx = min(loc, storageLen - 1)
+            let glyphIdx = layoutManager.glyphIndexForCharacter(at: safeCharIdx)
+            rect = layoutManager.lineFragmentRect(forGlyphAt: glyphIdx, effectiveRange: nil)
+        }
+
+        rect.origin.x += origin.x
+        rect.origin.y += origin.y
+        return rect
+    }
+
     public func applyTheme(
         colors: NoteThemeColors,
         fontChoice: FontChoice,
@@ -216,6 +294,7 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
         super.didChangeText()
         updateDocumentHeight()
         guard !isProgrammaticUpdate else { return }
+        ensureCaretInUnfadedZone()
         commandDelegate?.pipTextViewDidChangeContent(self, slotIndex: slotIndex)
     }
 
