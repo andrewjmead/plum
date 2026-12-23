@@ -16,7 +16,7 @@ public protocol PipTextViewCommandDelegate: AnyObject {
 /// Fast, native AppKit rich-text editor tuned for Pip's 7 colored notes.
 /// Keeps all formatting semantic so bold/headings always tint in the active note's palette
 /// and adapt instantaneously to Light/Dark mode and font size changes.
-public final class PipTextView: NSTextView {
+public final class PipTextView: NSTextView, NSLayoutManagerDelegate {
     public let slotIndex: Int
     public weak var commandDelegate: PipTextViewCommandDelegate?
     public var shortcutResolver: ((NSEvent) -> EditorShortcutAction?)?
@@ -26,7 +26,26 @@ public final class PipTextView: NSTextView {
     public private(set) var editorFontSize: CGFloat
     public var smartBulletsEnabled: Bool = true
 
+    /// Extra space below the last line of text (68pt normally to clear the floating bottom dock,
+    /// or `viewportHeight - 56` when Virtual Space is enabled) without shrinking NSScrollView's scroller track.
+    public var extraBottomPadding: CGFloat = 68 {
+        didSet {
+            if abs(extraBottomPadding - oldValue) > 0.5 {
+                updateDocumentHeight()
+            }
+        }
+    }
+
+    public var minimumViewportHeight: CGFloat = 442 {
+        didSet {
+            if abs(minimumViewportHeight - oldValue) > 0.5 {
+                updateDocumentHeight()
+            }
+        }
+    }
+
     private var isProgrammaticUpdate = false
+    private var isUpdatingDocumentHeight = false
 
     public init(
         slotIndex: Int,
@@ -47,6 +66,7 @@ public final class PipTextView: NSTextView {
         layoutManager.addTextContainer(textContainer)
 
         super.init(frame: .zero, textContainer: textContainer)
+        layoutManager.delegate = self
         configureEditor()
         applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, restyleStorage: false)
     }
@@ -70,7 +90,7 @@ public final class PipTextView: NSTextView {
         isAutomaticSpellingCorrectionEnabled = false
         isContinuousSpellCheckingEnabled = true
         isAutomaticLinkDetectionEnabled = true
-        isVerticallyResizable = true
+        isVerticallyResizable = false
         isHorizontallyResizable = false
         autoresizingMask = [.width]
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
@@ -78,6 +98,42 @@ public final class PipTextView: NSTextView {
         textContainerInset = NSSize(width: 24, height: 28)
         drawsBackground = false
         backgroundColor = .clear
+    }
+
+    public func updateDocumentHeight() {
+        guard !isUpdatingDocumentHeight,
+              let layoutManager,
+              let textContainer else { return }
+        isUpdatingDocumentHeight = true
+        defer { isUpdatingDocumentHeight = false }
+
+        layoutManager.ensureLayout(for: textContainer)
+        let usedHeight = ceil(layoutManager.usedRect(for: textContainer).height)
+        let topInset = textContainerInset.height
+        let contentWithOverscroll = topInset + usedHeight + extraBottomPadding
+        let targetHeight = max(minimumViewportHeight, contentWithOverscroll)
+
+        if abs(frame.height - targetHeight) > 0.5 {
+            super.setFrameSize(NSSize(width: frame.width, height: targetHeight))
+        }
+    }
+
+    public override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = abs(newSize.width - frame.width) > 0.5
+        super.setFrameSize(newSize)
+        if widthChanged && !isUpdatingDocumentHeight {
+            updateDocumentHeight()
+        }
+    }
+
+    public func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        didCompleteLayoutFor textContainer: NSTextContainer?,
+        atEnd layoutFinishedFlag: Bool
+    ) {
+        if layoutFinishedFlag {
+            updateDocumentHeight()
+        }
     }
 
     public func applyTheme(
@@ -111,6 +167,7 @@ public final class PipTextView: NSTextView {
                 fontSize: fontSize
             )
             isProgrammaticUpdate = false
+            updateDocumentHeight()
         }
 
         // Refresh typing attributes while preserving active inline flags (e.g. bold caret).
@@ -147,6 +204,7 @@ public final class PipTextView: NSTextView {
             fontSize: editorFontSize
         )
         isProgrammaticUpdate = false
+        updateDocumentHeight()
     }
 
     public func exportDocument() -> RichTextDocument {
@@ -156,6 +214,7 @@ public final class PipTextView: NSTextView {
 
     public override func didChangeText() {
         super.didChangeText()
+        updateDocumentHeight()
         guard !isProgrammaticUpdate else { return }
         commandDelegate?.pipTextViewDidChangeContent(self, slotIndex: slotIndex)
     }

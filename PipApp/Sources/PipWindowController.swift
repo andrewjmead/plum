@@ -165,10 +165,10 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         panel.delegate = self
         setupContentHierarchy(in: panel)
         bindObservers()
-        applyWindowAppearance()
+        applyWindowAppearance(preferences.appearanceMode)
         applyFloatingLevel(preferences.isFloating)
-        updateScrollInsets()
-        updateFadeVisibility()
+        updateVirtualSpace(preferences.virtualSpaceEnabled)
+        updateFadeVisibility(preferences.showScrollFade)
         selectNote(at: preferences.selectedNoteIndex, focusEditor: false)
     }
 
@@ -276,6 +276,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
         // Pre-warm all 7 note editors once at launch for zero-latency switching.
         let isDark = preferences.appearanceMode.resolvedIsDark
+        let initialHeight = max(240, panel.frame.height)
         for idx in 0..<NotePalette.slotCount {
             let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
             let textView = PipTextView(
@@ -284,14 +285,14 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
                 fontChoice: preferences.fontChoice,
                 fontSize: CGFloat(preferences.fontSize)
             )
-            textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: 0)
+            textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: initialHeight)
+            textView.minimumViewportHeight = initialHeight
             textView.smartBulletsEnabled = preferences.smartBullets
             textView.commandDelegate = self
             textView.shortcutResolver = { [weak self] event in
                 self?.preferences.matchingEditorAction(for: event)
             }
             textView.loadDocument(repository.note(at: idx).document)
-            textView.sizeToFit()
 
             let scrollView = PipScrollView()
             scrollView.documentView = textView
@@ -303,7 +304,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             scrollView.backgroundColor = .clear
             scrollView.contentView.drawsBackground = false
             scrollView.automaticallyAdjustsContentInsets = false
-            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 68, right: 0)
+            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+            scrollView.scrollerInsets = NSEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
             scrollView.scrollerStyle = .overlay
             scrollView.translatesAutoresizingMaskIntoConstraints = false
             scrollView.isHidden = (idx != preferences.selectedNoteIndex)
@@ -327,7 +329,6 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
                 guard let self, (0..<self.textViews.count).contains(idx) else { return }
                 let doc = self.repository.note(at: idx).document
                 self.textViews[idx].loadDocument(doc)
-                self.textViews[idx].sizeToFit()
                 self.refreshChrome()
             }
             .store(in: &cancellables)
@@ -336,22 +337,22 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             .removeDuplicates()
             .sink { [weak self] floating in
                 self?.applyFloatingLevel(floating)
-                self?.refreshChrome()
+                self?.refreshChrome(isFloatingOverride: floating)
             }
             .store(in: &cancellables)
 
         preferences.$appearanceMode
             .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.applyWindowAppearance()
-                self?.restyleAllEditors()
-                self?.refreshChrome()
+            .sink { [weak self] mode in
+                self?.applyWindowAppearance(mode)
+                self?.restyleAllEditors(appearanceModeOverride: mode)
+                self?.refreshChrome(appearanceModeOverride: mode)
             }
             .store(in: &cancellables)
 
         Publishers.CombineLatest(preferences.$fontChoice, preferences.$fontSize)
-            .sink { [weak self] _, _ in
-                self?.restyleAllEditors()
+            .sink { [weak self] fontChoice, fontSize in
+                self?.restyleAllEditors(fontChoiceOverride: fontChoice, fontSizeOverride: CGFloat(fontSize))
             }
             .store(in: &cancellables)
 
@@ -364,15 +365,15 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
         preferences.$showScrollFade
             .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.updateFadeVisibility()
+            .sink { [weak self] showFade in
+                self?.updateFadeVisibility(showFade)
             }
             .store(in: &cancellables)
 
         preferences.$virtualSpaceEnabled
             .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.updateScrollInsets()
+            .sink { [weak self] enabled in
+                self?.updateVirtualSpace(enabled)
             }
             .store(in: &cancellables)
 
@@ -382,9 +383,9 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self, self.preferences.appearanceMode == .system else { return }
-                self.applyWindowAppearance()
-                self.restyleAllEditors()
-                self.refreshChrome()
+                self.applyWindowAppearance(.system)
+                self.restyleAllEditors(appearanceModeOverride: .system)
+                self.refreshChrome(appearanceModeOverride: .system)
             }
             .store(in: &cancellables)
 
@@ -397,23 +398,23 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     // MARK: - Scroll Fade & Virtual Space
 
-    private func updateFadeVisibility() {
-        let visible = preferences.showScrollFade
+    private func updateFadeVisibility(_ visible: Bool) {
         topFadeView.isHidden = !visible
         bottomFadeView.isHidden = !visible
     }
 
-    private func updateScrollInsets() {
+    private func updateVirtualSpace(_ enabled: Bool) {
         let viewportHeight = max(240, window?.contentView?.bounds.height ?? window?.frame.height ?? 442)
-        let bottomInset: CGFloat = preferences.virtualSpaceEnabled
-            ? max(68, viewportHeight - 64)
-            : 68
+        let extraBottom: CGFloat = enabled ? max(68, viewportHeight - 56) : 68
 
-        for scrollView in scrollViews {
-            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
-            // If disabling virtual space while scrolled past the normal bottom, clamp smoothly back into bounds.
-            if !preferences.virtualSpaceEnabled, let docView = scrollView.documentView {
-                let maxY = max(0, docView.frame.height + bottomInset - scrollView.bounds.height)
+        for (idx, textView) in textViews.enumerated() {
+            textView.minimumViewportHeight = viewportHeight
+            textView.extraBottomPadding = extraBottom
+            textView.updateDocumentHeight()
+
+            if !enabled, idx < scrollViews.count {
+                let scrollView = scrollViews[idx]
+                let maxY = max(0, textView.frame.height - scrollView.bounds.height)
                 let currentOrigin = scrollView.contentView.bounds.origin
                 if currentOrigin.y > maxY {
                     scrollView.contentView.scroll(to: NSPoint(x: currentOrigin.x, y: maxY))
@@ -599,22 +600,23 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     // MARK: - Appearance & Theming
 
-    private func resolvedIsDarkMode() -> Bool {
-        preferences.appearanceMode.resolvedIsDark
-    }
-
-    private func applyWindowAppearance() {
-        let targetAppearance = preferences.appearanceMode.nsAppearance
+    private func applyWindowAppearance(_ mode: AppearanceMode) {
+        let targetAppearance = mode.nsAppearance
         NSApp.appearance = targetAppearance
         window?.appearance = targetAppearance
         visualEffectBackdrop.appearance = targetAppearance
         rootContainer.appearance = targetAppearance
     }
 
-    private func restyleAllEditors() {
-        let isDark = resolvedIsDarkMode()
-        let fontChoice = preferences.fontChoice
-        let fontSize = CGFloat(preferences.fontSize)
+    private func restyleAllEditors(
+        appearanceModeOverride: AppearanceMode? = nil,
+        fontChoiceOverride: FontChoice? = nil,
+        fontSizeOverride: CGFloat? = nil
+    ) {
+        let mode = appearanceModeOverride ?? preferences.appearanceMode
+        let isDark = mode.resolvedIsDark
+        let fontChoice = fontChoiceOverride ?? preferences.fontChoice
+        let fontSize = fontSizeOverride ?? CGFloat(preferences.fontSize)
 
         for idx in 0..<textViews.count {
             let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
@@ -622,9 +624,14 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         }
     }
 
-    private func refreshChrome() {
+    private func refreshChrome(
+        appearanceModeOverride: AppearanceMode? = nil,
+        isFloatingOverride: Bool? = nil
+    ) {
         let idx = preferences.selectedNoteIndex
-        let isDark = resolvedIsDarkMode()
+        let mode = appearanceModeOverride ?? preferences.appearanceMode
+        let isDark = mode.resolvedIsDark
+        let floating = isFloatingOverride ?? preferences.isFloating
         let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
 
         let washAlpha: CGFloat = isDark ? 0.84 : 0.78
@@ -636,8 +643,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         bottomBarModel.notes = repository.notes
         bottomBarModel.colors = colors
         bottomBarModel.isDark = isDark
-        bottomBarModel.appearanceMode = preferences.appearanceMode
-        bottomBarModel.isFloating = preferences.isFloating
+        bottomBarModel.appearanceMode = mode
+        bottomBarModel.isFloating = floating
     }
 
     // MARK: - NSWindowDelegate
@@ -648,9 +655,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     public func windowDidResize(_ notification: Notification) {
         saveWindowFrame()
-        if preferences.virtualSpaceEnabled {
-            updateScrollInsets()
-        }
+        updateVirtualSpace(preferences.virtualSpaceEnabled)
     }
 
     private func saveWindowFrame() {
