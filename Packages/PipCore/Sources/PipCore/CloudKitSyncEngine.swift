@@ -270,7 +270,8 @@ public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngi
         case .didFetchChanges, .didSendChanges:
             Task { await onStatusChange(.idle(lastSynced: Date())) }
 
-        case .fetchedDatabaseChanges, .sentDatabaseChanges:
+        case .fetchedDatabaseChanges, .sentDatabaseChanges,
+             .willFetchRecordZoneChanges, .didFetchRecordZoneChanges:
             break
 
         @unknown default:

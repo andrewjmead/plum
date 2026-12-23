@@ -33,19 +33,16 @@ public final class NoteRepository: ObservableObject {
             self.syncService = CloudKitNoteSyncEngine(
                 store: store,
                 noteProvider: { [weak self] index in
-                    await MainActor.run {
-                        self?.note(at: index)
-                    }
+                    guard let repo = self else { return nil }
+                    return await repo.note(at: index)
                 },
                 onRemoteNotes: { [weak self] incoming in
-                    await MainActor.run {
-                        self?.mergeRemoteNotes(incoming)
-                    }
+                    guard let repo = self else { return }
+                    await repo.mergeRemoteNotes(incoming)
                 },
                 onStatusChange: { [weak self] status in
-                    await MainActor.run {
-                        self?.syncStatus = status
-                    }
+                    guard let repo = self else { return }
+                    await repo.setSyncStatus(status)
                 }
             )
         } else {
@@ -193,7 +190,11 @@ public final class NoteRepository: ObservableObject {
         }
     }
 
-    public static func resolveDeviceID() -> String {
+    private func setSyncStatus(_ status: SyncStatus) {
+        self.syncStatus = status
+    }
+
+    public nonisolated static func resolveDeviceID() -> String {
         let key = "pip.deviceID"
         if let existing = UserDefaults.standard.string(forKey: key), !existing.isEmpty {
             return existing
