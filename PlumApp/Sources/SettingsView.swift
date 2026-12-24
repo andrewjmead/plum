@@ -140,6 +140,15 @@ public struct SettingsView: View {
                         .frame(width: 46, alignment: .trailing)
                 }
 
+                HStack {
+                    Text("Heading Size")
+                    Slider(value: $preferences.headingFontSize, in: 12...36, step: 1)
+                    Text("\(String(format: "%.1f", preferences.headingFontSize)) pt")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 46, alignment: .trailing)
+                }
+
                 Toggle(isOn: $preferences.showScrollFade) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Scroll Edge Fade")

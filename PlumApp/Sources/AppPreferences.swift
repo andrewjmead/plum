@@ -414,6 +414,7 @@ public final class AppPreferences: ObservableObject {
         static let appearanceMode = "plum.appearanceMode"
         static let fontChoice = "plum.fontChoice"
         static let fontSize = "plum.fontSize"
+        static let headingFontSize = "plum.headingFontSize"
         /// Stored under its first name, from when bullets were the only smart list.
         static let smartLists = "plum.smartBullets"
         static let showScrollFade = "plum.showScrollFade"
@@ -458,6 +459,11 @@ public final class AppPreferences: ObservableObject {
 
     @Published public var fontSize: Double {
         didSet { defaults.set(fontSize, forKey: Keys.fontSize) }
+    }
+
+    /// The size of heading text, set apart from the body's `fontSize`.
+    @Published public var headingFontSize: Double {
+        didSet { defaults.set(headingFontSize, forKey: Keys.headingFontSize) }
     }
 
     @Published public var smartLists: Bool {
@@ -591,7 +597,19 @@ public final class AppPreferences: ObservableObject {
         }
 
         let storedSize = defaults.double(forKey: Keys.fontSize)
-        self.fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : 14.5
+        let fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : 14.5
+        self.fontSize = fontSize
+
+        let storedHeadingSize = defaults.double(forKey: Keys.headingFontSize)
+        if storedHeadingSize >= 11 && storedHeadingSize <= 40 {
+            self.headingFontSize = storedHeadingSize
+        } else {
+            // Headings used to be 1.52 times the body size. A Mac without the setting starts
+            // from that size, saved here so that a later change to the body leaves it alone.
+            let derived = (fontSize * 1.52).rounded()
+            self.headingFontSize = derived
+            defaults.set(derived, forKey: Keys.headingFontSize)
+        }
 
         if defaults.object(forKey: Keys.smartLists) != nil {
             self.smartLists = defaults.bool(forKey: Keys.smartLists)

@@ -25,6 +25,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
     public private(set) var themeColors: NoteThemeColors
     public private(set) var fontChoice: FontChoice
     public private(set) var editorFontSize: CGFloat
+    public private(set) var editorHeadingFontSize: CGFloat
     /// Typing "- " or "* " starts a bullet list, and Return continues bullet and numbered lists.
     public var smartListsEnabled: Bool = true
     public var escapeHidesWindow: Bool = true
@@ -68,12 +69,14 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         slotIndex: Int,
         colors: NoteThemeColors,
         fontChoice: FontChoice,
-        fontSize: CGFloat
+        fontSize: CGFloat,
+        headingFontSize: CGFloat
     ) {
         self.slotIndex = slotIndex
         self.themeColors = colors
         self.fontChoice = fontChoice
         self.editorFontSize = fontSize
+        self.editorHeadingFontSize = headingFontSize
 
         let textStorage = NSTextStorage()
         let layoutManager = NSLayoutManager()
@@ -86,7 +89,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         layoutManager.delegate = self
         textStorage.delegate = self
         configureEditor()
-        applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, restyleStorage: false)
+        applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, headingFontSize: headingFontSize, restyleStorage: false)
     }
 
     @available(*, unavailable)
@@ -315,11 +318,13 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         colors: NoteThemeColors,
         fontChoice: FontChoice,
         fontSize: CGFloat,
+        headingFontSize: CGFloat,
         restyleStorage: Bool = true
     ) {
         self.themeColors = colors
         self.fontChoice = fontChoice
         self.editorFontSize = fontSize
+        self.editorHeadingFontSize = headingFontSize
 
         drawsBackground = false
         backgroundColor = .clear
@@ -339,7 +344,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 textStorage: storage,
                 colors: colors,
                 fontChoice: fontChoice,
-                fontSize: fontSize
+                fontSize: fontSize,
+                headingFontSize: headingFontSize
             )
             isProgrammaticUpdate = false
             updateDocumentHeight()
@@ -353,7 +359,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             link: currentLink,
             colors: colors,
             fontChoice: fontChoice,
-            fontSize: fontSize
+            fontSize: fontSize,
+            headingFontSize: headingFontSize
         )
     }
 
@@ -366,7 +373,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             from: document,
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
         storage.setAttributedString(hydrated)
         let clampedLoc = min(selected.location, storage.length)
@@ -376,7 +384,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             for: [],
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
         isProgrammaticUpdate = false
         updateDocumentHeight()
@@ -430,7 +439,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 link: currentLink,
                 colors: themeColors,
                 fontChoice: fontChoice,
-                fontSize: editorFontSize
+                fontSize: editorFontSize,
+                headingFontSize: editorHeadingFontSize
             )
             return
         }
@@ -467,7 +477,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 link: link,
                 colors: themeColors,
                 fontChoice: fontChoice,
-                fontSize: editorFontSize
+                fontSize: editorFontSize,
+                headingFontSize: editorHeadingFontSize
             )
             storage.setAttributes(newAttrs, range: subRange)
         }
@@ -529,7 +540,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                     link: link,
                     colors: themeColors,
                     fontChoice: fontChoice,
-                    fontSize: editorFontSize
+                    fontSize: editorFontSize,
+                    headingFontSize: editorHeadingFontSize
                 )
                 storage.setAttributes(newAttrs, range: subRange)
             }
@@ -549,7 +561,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             link: typingLink,
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
     }
 
@@ -575,7 +588,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             range: editedRange,
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
     }
 
@@ -618,7 +632,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                     ),
                     colors: themeColors,
                     fontChoice: fontChoice,
-                    fontSize: editorFontSize
+                    fontSize: editorFontSize,
+                    headingFontSize: editorHeadingFontSize
                 )
                 if shouldChangeText(in: range, replacementString: finalLink) {
                     storage.replaceCharacters(in: range, with: inserted)
@@ -641,7 +656,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 link: finalLink,
                 colors: themeColors,
                 fontChoice: fontChoice,
-                fontSize: editorFontSize
+                fontSize: editorFontSize,
+                headingFontSize: editorHeadingFontSize
             )
             storage.setAttributes(newAttrs, range: subRange)
         }
@@ -673,7 +689,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             for: [],
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
         didChangeText()
         undoManager?.setActionName("Clear Note")
@@ -705,7 +722,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             from: doc,
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
         let range = selectedRange()
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: plain) else { return }
@@ -720,7 +738,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             from: semanticDoc,
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
         let range = selectedRange()
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: semanticDoc.plainText) else { return }
@@ -750,7 +769,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                                 for: [],
                                 colors: themeColors,
                                 fontChoice: fontChoice,
-                                fontSize: editorFontSize
+                                fontSize: editorFontSize,
+                                headingFontSize: editorHeadingFontSize
                             )
                             storage.replaceCharacters(in: replaceRange, with: NSAttributedString(string: replacement, attributes: attrs))
                             setSelectedRange(NSRange(location: replaceRange.location + replacement.utf16.count, length: 0))
@@ -777,7 +797,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 for: [],
                 colors: themeColors,
                 fontChoice: fontChoice,
-                fontSize: editorFontSize
+                fontSize: editorFontSize,
+                headingFontSize: editorHeadingFontSize
             )
         }
     }
@@ -817,7 +838,8 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             for: [],
             colors: themeColors,
             fontChoice: fontChoice,
-            fontSize: editorFontSize
+            fontSize: editorFontSize,
+            headingFontSize: editorHeadingFontSize
         )
         super.insertText(next.text, replacementRange: NSRange(location: NSNotFound, length: 0))
         if case .number(let number) = next.marker {

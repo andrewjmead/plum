@@ -38,14 +38,15 @@ public enum RichTextBridge {
         link: String? = nil,
         colors: NoteThemeColors,
         fontChoice: FontChoice,
-        fontSize: CGFloat
+        fontSize: CGFloat,
+        headingFontSize: CGFloat
     ) -> [NSAttributedString.Key: Any] {
         let isHeading = styles.contains(.heading)
         let isBold = styles.contains(.bold)
         let isItalic = styles.contains(.italic)
         let isCode = styles.contains(.code)
 
-        let effectiveSize: CGFloat = isHeading ? round(fontSize * 1.52) : (isCode ? max(11, fontSize - 1) : fontSize)
+        let effectiveSize: CGFloat = isHeading ? headingFontSize : (isCode ? max(11, fontSize - 1) : fontSize)
         let weight: NSFont.Weight = isHeading ? .bold : (isBold ? .semibold : .regular)
 
         let font: NSFont
@@ -105,9 +106,10 @@ public enum RichTextBridge {
         from document: RichTextDocument,
         colors: NoteThemeColors,
         fontChoice: FontChoice,
-        fontSize: CGFloat
+        fontSize: CGFloat,
+        headingFontSize: CGFloat
     ) -> NSMutableAttributedString {
-        let baseAttrs = attributes(for: [], colors: colors, fontChoice: fontChoice, fontSize: fontSize)
+        let baseAttrs = attributes(for: [], colors: colors, fontChoice: fontChoice, fontSize: fontSize, headingFontSize: headingFontSize)
         let result = NSMutableAttributedString(string: document.plainText, attributes: baseAttrs)
         let totalLen = result.length
 
@@ -119,7 +121,8 @@ public enum RichTextBridge {
                 link: span.link,
                 colors: colors,
                 fontChoice: fontChoice,
-                fontSize: fontSize
+                fontSize: fontSize,
+                headingFontSize: headingFontSize
             )
             result.setAttributes(spanAttrs, range: range)
         }
@@ -157,7 +160,8 @@ public enum RichTextBridge {
         textStorage: NSTextStorage,
         colors: NoteThemeColors,
         fontChoice: FontChoice,
-        fontSize: CGFloat
+        fontSize: CGFloat,
+        headingFontSize: CGFloat
     ) {
         let fullRange = NSRange(location: 0, length: textStorage.length)
         guard fullRange.length > 0 else { return }
@@ -174,7 +178,8 @@ public enum RichTextBridge {
                 link: link,
                 colors: colors,
                 fontChoice: fontChoice,
-                fontSize: fontSize
+                fontSize: fontSize,
+                headingFontSize: headingFontSize
             )
             textStorage.setAttributes(newAttrs, range: range)
         }
@@ -189,7 +194,8 @@ public enum RichTextBridge {
         range: NSRange,
         colors: NoteThemeColors,
         fontChoice: FontChoice,
-        fontSize: CGFloat
+        fontSize: CGFloat,
+        headingFontSize: CGFloat
     ) {
         let text = textStorage.mutableString
         guard text.length > 0, range.location <= text.length else { return }
@@ -209,7 +215,8 @@ public enum RichTextBridge {
                     link: extractLink(from: attrs),
                     colors: colors,
                     fontChoice: fontChoice,
-                    fontSize: fontSize
+                    fontSize: fontSize,
+                    headingFontSize: headingFontSize
                 )
                 textStorage.setAttributes(plain, range: lineBreak)
             }

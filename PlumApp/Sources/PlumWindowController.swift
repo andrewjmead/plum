@@ -503,7 +503,8 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
                 slotIndex: idx,
                 colors: colors,
                 fontChoice: preferences.fontChoice,
-                fontSize: CGFloat(preferences.fontSize)
+                fontSize: CGFloat(preferences.fontSize),
+                headingFontSize: CGFloat(preferences.headingFontSize)
             )
             textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: initialHeight)
             textView.minimumViewportHeight = initialHeight
@@ -597,9 +598,13 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
             }
             .store(in: &cancellables)
 
-        Publishers.CombineLatest(preferences.$fontChoice, preferences.$fontSize)
-            .sink { [weak self] fontChoice, fontSize in
-                self?.restyleAllEditors(fontChoiceOverride: fontChoice, fontSizeOverride: CGFloat(fontSize))
+        Publishers.CombineLatest3(preferences.$fontChoice, preferences.$fontSize, preferences.$headingFontSize)
+            .sink { [weak self] fontChoice, fontSize, headingFontSize in
+                self?.restyleAllEditors(
+                    fontChoiceOverride: fontChoice,
+                    fontSizeOverride: CGFloat(fontSize),
+                    headingFontSizeOverride: CGFloat(headingFontSize)
+                )
             }
             .store(in: &cancellables)
 
@@ -1035,16 +1040,24 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
     private func restyleAllEditors(
         appearanceModeOverride: AppearanceMode? = nil,
         fontChoiceOverride: FontChoice? = nil,
-        fontSizeOverride: CGFloat? = nil
+        fontSizeOverride: CGFloat? = nil,
+        headingFontSizeOverride: CGFloat? = nil
     ) {
         let mode = appearanceModeOverride ?? preferences.appearanceMode
         let isDark = mode.resolvedIsDark
         let fontChoice = fontChoiceOverride ?? preferences.fontChoice
         let fontSize = fontSizeOverride ?? CGFloat(preferences.fontSize)
+        let headingFontSize = headingFontSizeOverride ?? CGFloat(preferences.headingFontSize)
 
         for idx in 0..<textViews.count {
             let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
-            textViews[idx].applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, restyleStorage: true)
+            textViews[idx].applyTheme(
+                colors: colors,
+                fontChoice: fontChoice,
+                fontSize: fontSize,
+                headingFontSize: headingFontSize,
+                restyleStorage: true
+            )
         }
     }
 
