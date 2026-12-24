@@ -20,14 +20,22 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 
 ---
 
-## Download Pre-Built `Plum.app`
+## Install and Update
 
-Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and uploads two artifacts:
+One command installs Plum, or updates it to the newest build, and opens it:
 
-- **`Plum-macOS-dmg`** (`Plum.dmg` — drag `Plum.app` to Applications)
-- **`Plum-macOS-zip`** (`Plum-macOS.zip`)
+```sh
+curl -fsSL https://raw.githubusercontent.com/andrewjmead/plum/main/Tools/update.sh | bash
+```
 
-> **First Launch Note (Ad-Hoc Signed CI Build):** Because GitHub Actions builds are ad-hoc signed rather than Apple-notarized, macOS Gatekeeper may ask you to confirm on first open. Right-click `Plum.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Plum.app`), then launch normally.
+It downloads the newest build, quits Plum if it is running, replaces `/Applications/Plum.app`, and opens it again. When the newest build is already installed it says so and changes nothing. A build downloaded this way is not quarantined, so macOS opens it without a Gatekeeper prompt.
+
+Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and publishes the result as a [GitHub release](https://github.com/andrewjmead/plum/releases) tagged `build-<number>`, with two files:
+
+- **`Plum.dmg`** (drag `Plum.app` to Applications)
+- **`Plum-macOS.zip`**
+
+> **Downloading in a Browser (Ad-Hoc Signed Build):** Builds are ad-hoc signed rather than Apple-notarized, so macOS Gatekeeper blocks a copy downloaded in a browser the first time it is opened. Right-click `Plum.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Plum.app`), then launch normally.
 
 ---
 

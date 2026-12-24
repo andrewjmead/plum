@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: macos-26
@@ -38,6 +41,7 @@ jobs:
             -configuration Release \
             -derivedDataPath build/DerivedData \
             ARCHS="arm64 x86_64" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
@@ -87,3 +91,44 @@ jobs:
           name: Plum-macOS-dmg
           path: dist/Plum.dmg
           retention-days: 30
+
+  # Every build of main becomes a GitHub release tagged with its build number, so the newest
+  # one can be downloaded without signing in (Tools/update.sh does exactly that).
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Plum.dmg
+        uses: actions/download-artifact@v4
+        with:
+          name: Plum-macOS-dmg
+          path: dist
+
+      - name: Download Plum-macOS.zip
+        uses: actions/download-artifact@v4
+        with:
+          name: Plum-macOS-zip
+          path: dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: build-${{ github.run_number }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          notes="${COMMIT_MESSAGE:-Built from $GITHUB_SHA.}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A re-run of this workflow run: replace the files on the release it already made.
+            gh release upload "$TAG" dist/Plum.dmg dist/Plum-macOS.zip --clobber
+          else
+            gh release create "$TAG" dist/Plum.dmg dist/Plum-macOS.zip \
+              --target "$GITHUB_SHA" \
+              --title "Plum build ${{ github.run_number }}" \
+              --notes "$notes" \
+              --latest
+          fi
