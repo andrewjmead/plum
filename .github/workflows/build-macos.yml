@@ -67,7 +67,7 @@ jobs:
           mkdir -p dist/dmg-root
           cp -R build/DerivedData/Build/Products/Release/Plum.app dist/dmg-root/Plum.app
           ln -s /Applications dist/dmg-root/Applications
-          (cd build/DerivedData/Build/Products/Release && ditto -c -k --sequesterRsrc --keepParent Plum.app ../../../../dist/Plum-macOS.zip)
+          ditto -c -k --sequesterRsrc --keepParent build/DerivedData/Build/Products/Release/Plum.app dist/Plum-macOS.zip
           hdiutil create -volname "Plum" -srcfolder dist/dmg-root -ov -format UDZO dist/Plum.dmg
           ls -lh dist/
 
@@ -83,6 +83,7 @@ jobs:
         with:
           name: Plum-macOS-zip
           path: dist/Plum-macOS.zip
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload Plum.dmg artifact
@@ -90,6 +91,7 @@ jobs:
         with:
           name: Plum-macOS-dmg
           path: dist/Plum.dmg
+          if-no-files-found: error
           retention-days: 30
 
   # Every build of main becomes a GitHub release tagged with its build number, so the newest
