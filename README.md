@@ -78,3 +78,7 @@ When you build the companion iOS app later, add `Packages/PlumCore` as a local S
 | Paste Plain Text | `⌘⇧V` |
 | Hide Window | `⌘W` |
 | Settings | `⌘,` |
+
+## License
+
+Plum is released under the [MIT License](LICENSE).
