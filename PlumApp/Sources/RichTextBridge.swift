@@ -18,17 +18,44 @@ extension NSAttributedString.Key {
     public static let plumStyleFlags = NSAttributedString.Key("com.grabplum.styleFlags")
 }
 
+/// How note text is set: its typeface, its sizes, and the space between lines and paragraphs.
+public struct EditorTypography: Equatable {
+    public var fontChoice: FontChoice
+    public var fontSize: CGFloat
+    public var headingFontSize: CGFloat
+    /// Extra space between the lines of a body paragraph, in points.
+    public var lineSpacing: CGFloat
+    /// Space after a body paragraph, in points.
+    public var paragraphSpacing: CGFloat
+
+    public init(
+        fontChoice: FontChoice,
+        fontSize: CGFloat,
+        headingFontSize: CGFloat,
+        lineSpacing: CGFloat,
+        paragraphSpacing: CGFloat
+    ) {
+        self.fontChoice = fontChoice
+        self.fontSize = fontSize
+        self.headingFontSize = headingFontSize
+        self.lineSpacing = lineSpacing
+        self.paragraphSpacing = paragraphSpacing
+    }
+}
+
 /// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
 /// with crisp body headings and note-accent-tinted bold & link spans.
 public enum RichTextBridge {
-    public static func defaultParagraphStyle(isHeading: Bool = false) -> NSParagraphStyle {
+    /// A heading keeps its own tight line spacing, and at least 8pt below it however small
+    /// the paragraph spacing is set.
+    public static func paragraphStyle(isHeading: Bool, typography: EditorTypography) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         if isHeading {
             style.lineSpacing = 2.0
-            style.paragraphSpacing = 8.0
+            style.paragraphSpacing = max(8.0, typography.paragraphSpacing)
         } else {
-            style.lineSpacing = 4.2
-            style.paragraphSpacing = 1.5
+            style.lineSpacing = typography.lineSpacing
+            style.paragraphSpacing = typography.paragraphSpacing
         }
         return style
     }
@@ -37,23 +64,22 @@ public enum RichTextBridge {
         for styles: TextStyleFlags,
         link: String? = nil,
         colors: NoteThemeColors,
-        fontChoice: FontChoice,
-        fontSize: CGFloat,
-        headingFontSize: CGFloat
+        typography: EditorTypography
     ) -> [NSAttributedString.Key: Any] {
         let isHeading = styles.contains(.heading)
         let isBold = styles.contains(.bold)
         let isItalic = styles.contains(.italic)
         let isCode = styles.contains(.code)
 
-        let effectiveSize: CGFloat = isHeading ? headingFontSize : (isCode ? max(11, fontSize - 1) : fontSize)
+        let fontSize = typography.fontSize
+        let effectiveSize: CGFloat = isHeading ? typography.headingFontSize : (isCode ? max(11, fontSize - 1) : fontSize)
         let weight: NSFont.Weight = isHeading ? .bold : (isBold ? .semibold : .regular)
 
         let font: NSFont
         if isCode {
             font = FontChoice.mono.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
         } else {
-            font = fontChoice.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
+            font = typography.fontChoice.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
         }
 
         // Headings render in crisp dark/light body ink; inline bold & links tint in the note's rich accent.
@@ -69,7 +95,7 @@ public enum RichTextBridge {
         var attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: foreground,
-            .paragraphStyle: defaultParagraphStyle(isHeading: isHeading)
+            .paragraphStyle: paragraphStyle(isHeading: isHeading, typography: typography)
         ]
 
         if isHeading {
@@ -105,11 +131,9 @@ public enum RichTextBridge {
     public static func attributedString(
         from document: RichTextDocument,
         colors: NoteThemeColors,
-        fontChoice: FontChoice,
-        fontSize: CGFloat,
-        headingFontSize: CGFloat
+        typography: EditorTypography
     ) -> NSMutableAttributedString {
-        let baseAttrs = attributes(for: [], colors: colors, fontChoice: fontChoice, fontSize: fontSize, headingFontSize: headingFontSize)
+        let baseAttrs = attributes(for: [], colors: colors, typography: typography)
         let result = NSMutableAttributedString(string: document.plainText, attributes: baseAttrs)
         let totalLen = result.length
 
@@ -120,9 +144,7 @@ public enum RichTextBridge {
                 for: span.styles,
                 link: span.link,
                 colors: colors,
-                fontChoice: fontChoice,
-                fontSize: fontSize,
-                headingFontSize: headingFontSize
+                typography: typography
             )
             result.setAttributes(spanAttrs, range: range)
         }
@@ -159,9 +181,7 @@ public enum RichTextBridge {
     public static func restyleInPlace(
         textStorage: NSTextStorage,
         colors: NoteThemeColors,
-        fontChoice: FontChoice,
-        fontSize: CGFloat,
-        headingFontSize: CGFloat
+        typography: EditorTypography
     ) {
         let fullRange = NSRange(location: 0, length: textStorage.length)
         guard fullRange.length > 0 else { return }
@@ -177,9 +197,7 @@ public enum RichTextBridge {
                 for: styles,
                 link: link,
                 colors: colors,
-                fontChoice: fontChoice,
-                fontSize: fontSize,
-                headingFontSize: headingFontSize
+                typography: typography
             )
             textStorage.setAttributes(newAttrs, range: range)
         }
@@ -193,9 +211,7 @@ public enum RichTextBridge {
         in textStorage: NSTextStorage,
         range: NSRange,
         colors: NoteThemeColors,
-        fontChoice: FontChoice,
-        fontSize: CGFloat,
-        headingFontSize: CGFloat
+        typography: EditorTypography
     ) {
         let text = textStorage.mutableString
         guard text.length > 0, range.location <= text.length else { return }
@@ -214,9 +230,7 @@ public enum RichTextBridge {
                     for: styles,
                     link: extractLink(from: attrs),
                     colors: colors,
-                    fontChoice: fontChoice,
-                    fontSize: fontSize,
-                    headingFontSize: headingFontSize
+                    typography: typography
                 )
                 textStorage.setAttributes(plain, range: lineBreak)
             }

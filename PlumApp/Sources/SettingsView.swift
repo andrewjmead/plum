@@ -150,6 +150,22 @@ public struct SettingsView: View {
                     defaultValue: AppPreferences.Default.headingFontSize
                 )
 
+                pointSliderRow(
+                    "Line Spacing",
+                    value: $preferences.lineSpacing,
+                    in: 0...12,
+                    step: 0.5,
+                    defaultValue: AppPreferences.Default.lineSpacing
+                )
+
+                pointSliderRow(
+                    "Paragraph Spacing",
+                    value: $preferences.paragraphSpacing,
+                    in: 0...12,
+                    step: 0.5,
+                    defaultValue: AppPreferences.Default.paragraphSpacing
+                )
+
                 Toggle(isOn: $preferences.showScrollFade) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Scroll Edge Fade")

@@ -23,9 +23,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
     public var shortcutResolver: ((NSEvent) -> EditorShortcutAction?)?
 
     public private(set) var themeColors: NoteThemeColors
-    public private(set) var fontChoice: FontChoice
-    public private(set) var editorFontSize: CGFloat
-    public private(set) var editorHeadingFontSize: CGFloat
+    public private(set) var typography: EditorTypography
     /// Typing "- " or "* " starts a bullet list, and Return continues bullet and numbered lists.
     public var smartListsEnabled: Bool = true
     public var escapeHidesWindow: Bool = true
@@ -68,15 +66,11 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
     public init(
         slotIndex: Int,
         colors: NoteThemeColors,
-        fontChoice: FontChoice,
-        fontSize: CGFloat,
-        headingFontSize: CGFloat
+        typography: EditorTypography
     ) {
         self.slotIndex = slotIndex
         self.themeColors = colors
-        self.fontChoice = fontChoice
-        self.editorFontSize = fontSize
-        self.editorHeadingFontSize = headingFontSize
+        self.typography = typography
 
         let textStorage = NSTextStorage()
         let layoutManager = NSLayoutManager()
@@ -89,7 +83,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         layoutManager.delegate = self
         textStorage.delegate = self
         configureEditor()
-        applyTheme(colors: colors, fontChoice: fontChoice, fontSize: fontSize, headingFontSize: headingFontSize, restyleStorage: false)
+        applyTheme(colors: colors, typography: typography, restyleStorage: false)
     }
 
     @available(*, unavailable)
@@ -302,7 +296,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         if loc == storageLen && layoutManager.extraLineFragmentRect.height > 0 {
             rect = layoutManager.extraLineFragmentRect
         } else if storageLen == 0 {
-            rect = NSRect(x: 0, y: 0, width: 2, height: max(20, editorFontSize * 1.45))
+            rect = NSRect(x: 0, y: 0, width: 2, height: max(20, typography.fontSize * 1.45))
         } else {
             let safeCharIdx = min(loc, storageLen - 1)
             let glyphIdx = layoutManager.glyphIndexForCharacter(at: safeCharIdx)
@@ -316,15 +310,11 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
 
     public func applyTheme(
         colors: NoteThemeColors,
-        fontChoice: FontChoice,
-        fontSize: CGFloat,
-        headingFontSize: CGFloat,
+        typography: EditorTypography,
         restyleStorage: Bool = true
     ) {
         self.themeColors = colors
-        self.fontChoice = fontChoice
-        self.editorFontSize = fontSize
-        self.editorHeadingFontSize = headingFontSize
+        self.typography = typography
 
         drawsBackground = false
         backgroundColor = .clear
@@ -343,9 +333,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             RichTextBridge.restyleInPlace(
                 textStorage: storage,
                 colors: colors,
-                fontChoice: fontChoice,
-                fontSize: fontSize,
-                headingFontSize: headingFontSize
+                typography: typography
             )
             isProgrammaticUpdate = false
             updateDocumentHeight()
@@ -358,9 +346,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             for: currentStyles,
             link: currentLink,
             colors: colors,
-            fontChoice: fontChoice,
-            fontSize: fontSize,
-            headingFontSize: headingFontSize
+            typography: typography
         )
     }
 
@@ -372,9 +358,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         let hydrated = RichTextBridge.attributedString(
             from: document,
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
         storage.setAttributedString(hydrated)
         let clampedLoc = min(selected.location, storage.length)
@@ -383,9 +367,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         typingAttributes = RichTextBridge.attributes(
             for: [],
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
         isProgrammaticUpdate = false
         updateDocumentHeight()
@@ -438,9 +420,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 for: current,
                 link: currentLink,
                 colors: themeColors,
-                fontChoice: fontChoice,
-                fontSize: editorFontSize,
-                headingFontSize: editorHeadingFontSize
+                typography: typography
             )
             return
         }
@@ -476,9 +456,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 for: styles,
                 link: link,
                 colors: themeColors,
-                fontChoice: fontChoice,
-                fontSize: editorFontSize,
-                headingFontSize: editorHeadingFontSize
+                typography: typography
             )
             storage.setAttributes(newAttrs, range: subRange)
         }
@@ -539,9 +517,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                     for: styles,
                     link: link,
                     colors: themeColors,
-                    fontChoice: fontChoice,
-                    fontSize: editorFontSize,
-                    headingFontSize: editorHeadingFontSize
+                    typography: typography
                 )
                 storage.setAttributes(newAttrs, range: subRange)
             }
@@ -560,9 +536,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             for: typingStyles,
             link: typingLink,
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
     }
 
@@ -587,9 +561,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             in: textStorage,
             range: editedRange,
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
     }
 
@@ -631,9 +603,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                         spans: [FormatSpan(location: 0, length: finalLink.utf16.count, styles: [], link: finalLink)]
                     ),
                     colors: themeColors,
-                    fontChoice: fontChoice,
-                    fontSize: editorFontSize,
-                    headingFontSize: editorHeadingFontSize
+                    typography: typography
                 )
                 if shouldChangeText(in: range, replacementString: finalLink) {
                     storage.replaceCharacters(in: range, with: inserted)
@@ -655,9 +625,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 for: styles,
                 link: finalLink,
                 colors: themeColors,
-                fontChoice: fontChoice,
-                fontSize: editorFontSize,
-                headingFontSize: editorHeadingFontSize
+                typography: typography
             )
             storage.setAttributes(newAttrs, range: subRange)
         }
@@ -688,9 +656,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         typingAttributes = RichTextBridge.attributes(
             for: [],
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
         didChangeText()
         undoManager?.setActionName("Clear Note")
@@ -721,9 +687,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         let styled = RichTextBridge.attributedString(
             from: doc,
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
         let range = selectedRange()
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: plain) else { return }
@@ -737,9 +701,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         let cleaned = RichTextBridge.attributedString(
             from: semanticDoc,
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
         let range = selectedRange()
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: semanticDoc.plainText) else { return }
@@ -768,9 +730,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                             let attrs = RichTextBridge.attributes(
                                 for: [],
                                 colors: themeColors,
-                                fontChoice: fontChoice,
-                                fontSize: editorFontSize,
-                                headingFontSize: editorHeadingFontSize
+                                typography: typography
                             )
                             storage.replaceCharacters(in: replaceRange, with: NSAttributedString(string: replacement, attributes: attrs))
                             setSelectedRange(NSRange(location: replaceRange.location + replacement.utf16.count, length: 0))
@@ -796,9 +756,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             typingAttributes = RichTextBridge.attributes(
                 for: [],
                 colors: themeColors,
-                fontChoice: fontChoice,
-                fontSize: editorFontSize,
-                headingFontSize: editorHeadingFontSize
+                typography: typography
             )
         }
     }
@@ -837,9 +795,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         typingAttributes = RichTextBridge.attributes(
             for: [],
             colors: themeColors,
-            fontChoice: fontChoice,
-            fontSize: editorFontSize,
-            headingFontSize: editorHeadingFontSize
+            typography: typography
         )
         super.insertText(next.text, replacementRange: NSRange(location: NSNotFound, length: 0))
         if case .number(let number) = next.marker {

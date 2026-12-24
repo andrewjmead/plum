@@ -415,6 +415,8 @@ public final class AppPreferences: ObservableObject {
         static let fontChoice = "plum.fontChoice"
         static let fontSize = "plum.fontSize"
         static let headingFontSize = "plum.headingFontSize"
+        static let lineSpacing = "plum.lineSpacing"
+        static let paragraphSpacing = "plum.paragraphSpacing"
         /// Stored under its first name, from when bullets were the only smart list.
         static let smartLists = "plum.smartBullets"
         static let showScrollFade = "plum.showScrollFade"
@@ -441,6 +443,8 @@ public final class AppPreferences: ObservableObject {
         public static let fontSize: Double = 14.5
         /// Headings start at 1.52 times the body size.
         public static let headingFontSize: Double = headingFontSize(forBody: fontSize)
+        public static let lineSpacing: Double = 4.2
+        public static let paragraphSpacing: Double = 1.5
         public static let smartLists = true
         public static let showScrollFade = true
         public static let virtualSpace = VirtualSpace.none
@@ -488,6 +492,44 @@ public final class AppPreferences: ObservableObject {
     /// The size of heading text, set apart from the body's `fontSize`.
     @Published public var headingFontSize: Double {
         didSet { defaults.set(headingFontSize, forKey: Keys.headingFontSize) }
+    }
+
+    /// Extra space between the lines of a body paragraph, in points.
+    @Published public var lineSpacing: Double {
+        didSet { defaults.set(lineSpacing, forKey: Keys.lineSpacing) }
+    }
+
+    /// Space after a body paragraph, in points.
+    @Published public var paragraphSpacing: Double {
+        didSet { defaults.set(paragraphSpacing, forKey: Keys.paragraphSpacing) }
+    }
+
+    public var typography: EditorTypography {
+        EditorTypography(
+            fontChoice: fontChoice,
+            fontSize: CGFloat(fontSize),
+            headingFontSize: CGFloat(headingFontSize),
+            lineSpacing: CGFloat(lineSpacing),
+            paragraphSpacing: CGFloat(paragraphSpacing)
+        )
+    }
+
+    /// `typography` as it will be after each change. The value is sent from the publishers
+    /// because a `@Published` property still holds its old value when it announces a change.
+    public var typographyPublisher: AnyPublisher<EditorTypography, Never> {
+        Publishers.CombineLatest3($fontChoice, $fontSize, $headingFontSize)
+            .combineLatest($lineSpacing, $paragraphSpacing)
+            .map { fonts, lineSpacing, paragraphSpacing in
+                EditorTypography(
+                    fontChoice: fonts.0,
+                    fontSize: CGFloat(fonts.1),
+                    headingFontSize: CGFloat(fonts.2),
+                    lineSpacing: CGFloat(lineSpacing),
+                    paragraphSpacing: CGFloat(paragraphSpacing)
+                )
+            }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 
     @Published public var smartLists: Bool {
@@ -564,6 +606,8 @@ public final class AppPreferences: ObservableObject {
         fontChoice = Default.fontChoice
         fontSize = Default.fontSize
         headingFontSize = Default.headingFontSize
+        lineSpacing = Default.lineSpacing
+        paragraphSpacing = Default.paragraphSpacing
         smartLists = Default.smartLists
         showScrollFade = Default.showScrollFade
         virtualSpace = Default.virtualSpace
@@ -650,6 +694,9 @@ public final class AppPreferences: ObservableObject {
             defaults.set(derived, forKey: Keys.headingFontSize)
         }
 
+        self.lineSpacing = Self.spacing(forKey: Keys.lineSpacing, in: defaults) ?? Default.lineSpacing
+        self.paragraphSpacing = Self.spacing(forKey: Keys.paragraphSpacing, in: defaults) ?? Default.paragraphSpacing
+
         self.smartLists = Self.bool(forKey: Keys.smartLists, in: defaults) ?? Default.smartLists
         self.showScrollFade = Self.bool(forKey: Keys.showScrollFade, in: defaults) ?? Default.showScrollFade
 
@@ -677,6 +724,12 @@ public final class AppPreferences: ObservableObject {
     /// A stored switch, or nil when it has never been set.
     private static func bool(forKey key: String, in defaults: UserDefaults) -> Bool? {
         defaults.object(forKey: key) == nil ? nil : defaults.bool(forKey: key)
+    }
+
+    /// A stored line or paragraph spacing within what Settings offers, or nil.
+    private static func spacing(forKey key: String, in defaults: UserDefaults) -> Double? {
+        guard let stored = defaults.object(forKey: key) as? Double, (0...24).contains(stored) else { return nil }
+        return stored
     }
 
     private func saveEditorShortcuts() {
