@@ -80,8 +80,8 @@ public final class MenuBarController: NSObject {
         menu.addItem(.separator())
 
         let floatItem = menuItem(
-            "Float Window",
-            symbol: preferences.isFloating ? "pin.fill" : "pin",
+            "Float Mode",
+            symbol: preferences.floatModeSymbolName,
             action: #selector(menuToggleFloating),
             combo: preferences.toggleFloatingHotkey
         )

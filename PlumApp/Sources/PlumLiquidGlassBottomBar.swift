@@ -265,7 +265,7 @@ public struct PlumLiquidGlassBottomBar: View {
         .buttonStyle(.plain)
         .frame(width: dockHeight, height: dockHeight)
         .contentShape(Circle())
-        .help("Float Window, Settings, Close")
+        .help("Float Mode, Settings, Close")
 
         if #available(macOS 26.0, *), useNativeGlass {
             button

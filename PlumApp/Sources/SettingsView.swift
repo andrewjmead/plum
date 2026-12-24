@@ -62,7 +62,7 @@ public struct SettingsView: View {
 
                 Toggle(isOn: $preferences.isFloating) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Float Window")
+                        Text("Float Mode")
                         Text("Keep Plum above other windows")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -106,8 +106,8 @@ public struct SettingsView: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Toggle Float Window")
-                        Text("Pin or unpin Plum above other windows")
+                        Text("Toggle Float Mode")
+                        Text("Turn Float Mode on or off from any app")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

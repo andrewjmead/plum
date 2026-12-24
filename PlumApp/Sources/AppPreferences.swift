@@ -503,6 +503,11 @@ public final class AppPreferences: ObservableObject {
         didSet { defaults.set(isFloating, forKey: Keys.isFloating) }
     }
 
+    /// The symbol beside Float Mode in the menus: two layers, the top one filled while it is on.
+    public var floatModeSymbolName: String {
+        isFloating ? "square.2.layers.3d.top.filled" : "square.2.layers.3d"
+    }
+
     @Published public var appearanceMode: AppearanceMode {
         didSet { defaults.set(appearanceMode.rawValue, forKey: Keys.appearanceMode) }
     }

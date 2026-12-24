@@ -35,7 +35,7 @@ public final class UpdateController: NSObject, ObservableObject {
             .assign(to: &$canCheckForUpdates)
 
         // Sparkle opens its windows at the normal level, which is behind the note window
-        // while Float Window is on. They float instead, as the Settings window does.
+        // while Float Mode is on. They float instead, as the Settings window does.
         NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
             .compactMap { $0.object as? NSWindow }
             .filter { window in

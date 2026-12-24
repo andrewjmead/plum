@@ -7,12 +7,12 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 - **Menu Bar Only (No Dock Icon):** Runs purely as a menu bar utility (`LSUIElement = true`) while opening a real, moveable, resizable standalone window — never pinned awkwardly to the menu bar.
 - **Two Global Keyboard Shortcuts (Customizable in Settings):**
   - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Plum to the front on your active Space, or hides it and returns focus straight back to your previous app.
-  - **Float / Unfloat (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — instantly pins or unpins Plum above all other windows.
+  - **Float Mode (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — keeps Plum above all other windows, or lets it go back among them.
 - **Optional Corner Mode (off by default):** Plum rests in a corner of the screen with an even 10pt margin, like a Picture in Picture window. Drag it by the top or bottom edge and throw it toward another corner, and it glides there. Turn it on in Settings, the `…` menu, or the menu bar icon's right-click menu.
 - **Liquid Glass, Chromeless UI:**
   - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
   - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
-  - Aligned 40×40 circular bottom-right `…` glass button housing **First Empty Note**, **Clear Current Note**, **Copy Current Note**, **Float Window**, **Corner Mode**, **Settings…**, and **Close** in a native macOS menu. The menu bar icon's right-click menu is laid out the same way, with **Toggle Plum** in place of the note actions and **Quit Plum** in place of Close.
+  - Aligned 40×40 circular bottom-right `…` glass button housing **First Empty Note**, **Clear Current Note**, **Copy Current Note**, **Float Mode**, **Corner Mode**, **Settings…**, and **Close** in a native macOS menu. The menu bar icon's right-click menu is laid out the same way, with **Toggle Plum** in place of the note actions and **Quit Plum** in place of Close.
   - **Interface Size** in Settings draws the dock and the `…` button at Normal size or a slightly smaller Small.
   - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
@@ -80,7 +80,7 @@ When you build the companion iOS app later, add `Packages/PlumCore` as a local S
 | Action | Shortcut |
 | --- | --- |
 | Bring to Front / Send to Back (Global) | `⌃⌥Space` *(customizable)* |
-| Toggle Float Window (Global) | `⌃⌥F` *(customizable)* / `⌘⇧F` |
+| Toggle Float Mode (Global) | `⌃⌥F` *(customizable)* / `⌘⇧F` |
 | Switch to Note 1–7 | `⌘1` – `⌘7` |
 | Previous / Next Note | `⌘⇧[` / `⌘⇧]` (or `⌃⇧Tab` / `⌃Tab`) |
 | First Empty Note (shakes the window when all 7 are used) | `⌘N` |

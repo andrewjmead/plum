@@ -789,7 +789,7 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
 
         let floatCombo = preferences.toggleFloatingHotkey
         let floatItem = NSMenuItem(
-            title: "Float Window",
+            title: "Float Mode",
             action: #selector(menuActionToggleFloating),
             keyEquivalent: floatCombo.menuKeyEquivalent
         )
@@ -797,8 +797,8 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         floatItem.target = self
         floatItem.state = preferences.isFloating ? .on : .off
         floatItem.image = NSImage(
-            systemSymbolName: preferences.isFloating ? "pin.fill" : "pin",
-            accessibilityDescription: "Float Window"
+            systemSymbolName: preferences.floatModeSymbolName,
+            accessibilityDescription: "Float Mode"
         )
         menu.addItem(floatItem)
 
