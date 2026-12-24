@@ -328,9 +328,10 @@ public struct SettingsView: View {
         }
     }
 
-    /// A slider for a length in points, with its value and a button that puts the default
-    /// back. The button keeps its place while hidden, so the slider does not change width
-    /// under the pointer as it leaves the default.
+    /// A slider for a length in points, with its value and, on its left as in the shortcut
+    /// rows, a button that puts the default back. The value ends at the row's trailing edge,
+    /// in line with the controls of the rows around it. The button keeps its place while
+    /// hidden, so the slider does not change width under the pointer as it leaves the default.
     private func pointSliderRow(
         _ title: String,
         value: Binding<Double>,
@@ -342,13 +343,6 @@ public struct SettingsView: View {
         return HStack {
             Text(title)
                 .frame(width: 124, alignment: .leading)
-            // Without this a slider in a form keeps half its width for a label it does not have.
-            Slider(value: value, in: range, step: step)
-                .labelsHidden()
-            Text("\(String(format: "%.1f", value.wrappedValue)) pt")
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(width: 46, alignment: .trailing)
             ResetToDefaultButton(help: "Reset to default (\(String(format: "%.1f", defaultValue)) pt)") {
                 value.wrappedValue = defaultValue
             }
@@ -357,6 +351,13 @@ public struct SettingsView: View {
             .opacity(isDefault ? 0 : 1)
             .disabled(isDefault)
             .accessibilityHidden(isDefault)
+            // Without this a slider in a form keeps half its width for a label it does not have.
+            Slider(value: value, in: range, step: step)
+                .labelsHidden()
+            Text("\(String(format: "%.1f", value.wrappedValue)) pt")
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 46, alignment: .trailing)
         }
     }
 
