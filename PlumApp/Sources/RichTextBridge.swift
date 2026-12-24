@@ -27,32 +27,35 @@ public struct EditorTypography: Equatable {
     public var lineSpacing: CGFloat
     /// Space after a body paragraph, in points.
     public var paragraphSpacing: CGFloat
+    /// Space after a heading, in points.
+    public var headingSpacing: CGFloat
 
     public init(
         fontChoice: FontChoice,
         fontSize: CGFloat,
         headingFontSize: CGFloat,
         lineSpacing: CGFloat,
-        paragraphSpacing: CGFloat
+        paragraphSpacing: CGFloat,
+        headingSpacing: CGFloat
     ) {
         self.fontChoice = fontChoice
         self.fontSize = fontSize
         self.headingFontSize = headingFontSize
         self.lineSpacing = lineSpacing
         self.paragraphSpacing = paragraphSpacing
+        self.headingSpacing = headingSpacing
     }
 }
 
 /// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
 /// with crisp body headings and note-accent-tinted bold & link spans.
 public enum RichTextBridge {
-    /// A heading keeps its own tight line spacing, and at least 8pt below it however small
-    /// the paragraph spacing is set.
+    /// A heading keeps its own tight line spacing, and its own space below it.
     public static func paragraphStyle(isHeading: Bool, typography: EditorTypography) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         if isHeading {
             style.lineSpacing = 2.0
-            style.paragraphSpacing = max(8.0, typography.paragraphSpacing)
+            style.paragraphSpacing = typography.headingSpacing
         } else {
             style.lineSpacing = typography.lineSpacing
             style.paragraphSpacing = typography.paragraphSpacing
