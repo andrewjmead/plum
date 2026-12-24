@@ -9,8 +9,9 @@ import AppKit
 /// way to know how fast the window was moving when it was let go.
 @MainActor
 final class WindowCornerMode {
-    /// The gap macOS's Picture in Picture window keeps from the usable screen area.
-    private static let margin: CGFloat = 20
+    /// The gap kept from the usable screen area, half of what macOS's Picture in Picture
+    /// window keeps.
+    private static let margin: CGFloat = 10
     /// How far a throw carries: the window is aimed at where its centre would be after this
     /// many seconds at the speed it was released with.
     private static let throwSeconds = 0.15

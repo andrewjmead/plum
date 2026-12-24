@@ -8,7 +8,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 - **Two Global Keyboard Shortcuts (Customizable in Settings):**
   - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Plum to the front on your active Space, or hides it and returns focus straight back to your previous app.
   - **Float / Unfloat (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — instantly pins or unpins Plum above all other windows.
-- **Optional Corner Mode (off by default):** Plum rests in a corner of the screen with an even 20pt margin, like a Picture in Picture window. Drag it by the top or bottom edge and throw it toward another corner, and it glides there.
+- **Optional Corner Mode (off by default):** Plum rests in a corner of the screen with an even 10pt margin, like a Picture in Picture window. Drag it by the top or bottom edge and throw it toward another corner, and it glides there.
 - **Liquid Glass, Chromeless UI:**
   - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
   - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
