@@ -122,24 +122,18 @@ public final class MenuBarController: NSObject {
     @objc private func menuOpenSettings() { onOpenSettings?() }
     @objc private func menuQuit() { onQuit?() }
 
+    /// A solid note card with two lines of text cut out of it, drawn on a 16pt grid so its
+    /// edges land on whole pixels, inside the 18pt menu bar image.
     private static func makeMenuBarIcon() -> NSImage {
         let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size, flipped: false) { rect in
-            let cardRect = rect.insetBy(dx: 2.2, dy: 2.7)
-            let path = NSBezierPath(roundedRect: cardRect, xRadius: 3.2, yRadius: 3.2)
-            path.lineWidth = 1.4
-            NSColor.labelColor.setStroke()
-            path.stroke()
-
-            let barRect = NSRect(x: cardRect.minX + 0.6, y: cardRect.maxY - 4.2, width: cardRect.width - 1.2, height: 3.6)
-            let barPath = NSBezierPath(roundedRect: barRect, xRadius: 1.5, yRadius: 1.5)
+        let image = NSImage(size: size, flipped: true) { _ in
+            let card = NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: 14, height: 14), xRadius: 3, yRadius: 3)
+            // The longer first line and the shorter second one, left as holes by the even-odd fill.
+            card.append(NSBezierPath(roundedRect: NSRect(x: 5, y: 6, width: 8, height: 2), xRadius: 1, yRadius: 1))
+            card.append(NSBezierPath(roundedRect: NSRect(x: 5, y: 10, width: 5, height: 2), xRadius: 1, yRadius: 1))
+            card.windingRule = .evenOdd
             NSColor.labelColor.setFill()
-            barPath.fill()
-
-            let line1 = NSRect(x: cardRect.minX + 2.8, y: cardRect.minY + 5.6, width: cardRect.width - 5.6, height: 1.2)
-            let line2 = NSRect(x: cardRect.minX + 2.8, y: cardRect.minY + 2.9, width: cardRect.width - 8.2, height: 1.2)
-            NSBezierPath(roundedRect: line1, xRadius: 0.6, yRadius: 0.6).fill()
-            NSBezierPath(roundedRect: line2, xRadius: 0.6, yRadius: 0.6).fill()
+            card.fill()
             return true
         }
         image.isTemplate = true
