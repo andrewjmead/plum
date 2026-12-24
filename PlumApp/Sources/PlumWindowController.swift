@@ -567,6 +567,12 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
             }
             .store(in: &cancellables)
 
+        preferences.$interfaceSize
+            .sink { [weak self] size in
+                self?.bottomBarModel.interfaceSize = size
+            }
+            .store(in: &cancellables)
+
         preferences.$swipeBetweenNotes
             .sink { [weak self] enabled in
                 self?.noteSwipe.isEnabled = enabled
@@ -835,8 +841,8 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         let menuWidth = measured.width > 0 ? measured.width : 196
         let menuHeight = measured.height > 0 ? measured.height : 108
 
-        let buttonDiameter: CGFloat = 40
-        let edgeInset: CGFloat = 14
+        let buttonDiameter = PlumBottomBarMetrics(size: preferences.interfaceSize).dockHeight
+        let edgeInset = PlumBottomBarMetrics.edgeInset
         let gapAboveButton: CGFloat = 8
 
         let buttonRightX = rootContainer.bounds.width - edgeInset

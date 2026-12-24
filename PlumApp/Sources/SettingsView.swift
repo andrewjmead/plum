@@ -128,6 +128,20 @@ public struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
 
+                Picker(selection: $preferences.interfaceSize) {
+                    ForEach(InterfaceSize.allCases) { size in
+                        Text(size.displayName).tag(size)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Interface Size")
+                        Text("The size of the note bar and the … button")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .pickerStyle(.segmented)
+
                 Picker("Font", selection: $preferences.fontChoice) {
                     ForEach(FontChoice.allCases) { font in
                         Text(font.displayName).tag(font)

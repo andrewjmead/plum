@@ -12,32 +12,31 @@ public final class PlumBottomBarModel: ObservableObject {
     @Published public var colors: NoteThemeColors = NotePalette.palette(for: 0).light
     @Published public var isDark: Bool = false
     @Published public var appearanceMode: AppearanceMode = .system
+    @Published public var interfaceSize: InterfaceSize = .normal
 
     public var onSelectSlot: ((Int) -> Void)?
     public var onPresentMoreMenu: (() -> Void)?
 }
 
 /// Native macOS 26 Liquid Glass bottom overlay containing:
-/// - Centered 40pt floating Liquid Glass dot dock (`GlassEffectContainer` + `.glassEffect(.regular, in: .capsule)`)
+/// - Centered floating Liquid Glass dot dock, 40pt tall at the Normal interface size (`GlassEffectContainer` + `.glassEffect(.regular, in: .capsule)`)
 /// - Persistent active-note tinted selection pill sitting BEHIND the 7 dots so every dot stays 100% visible
 ///   at rest and while scrubbing across notes, smoothly gliding and snapping to the released slot
 /// - Strict dot semantics: filled circle ONLY for notes with content; hollow ring for empty notes (even when active)
-/// - Aligned 40x40 bottom-right full-circle clickable Liquid Glass "..." button opening a native macOS `NSMenu`
+/// - Aligned bottom-right full-circle clickable Liquid Glass "..." button, as tall as the dock, opening a native macOS `NSMenu`
 public struct PlumLiquidGlassBottomBar: View {
     @ObservedObject var model: PlumBottomBarModel
-
-    private let segmentWidth: CGFloat = 34
-    private let segmentHeight: CGFloat = 32
-    private let dockPadding: CGFloat = 4
-    private let dockHeight: CGFloat = 40
-    private let dotDiameter: CGFloat = 11
 
     @State private var isDraggingPill: Bool = false
     @State private var hoveredIndex: Int? = nil
 
-    private var dockWidth: CGFloat {
-        CGFloat(NotePalette.slotCount) * segmentWidth + dockPadding * 2
-    }
+    private var metrics: PlumBottomBarMetrics { PlumBottomBarMetrics(size: model.interfaceSize) }
+    private var segmentWidth: CGFloat { metrics.segmentWidth }
+    private var segmentHeight: CGFloat { metrics.segmentHeight }
+    private var dockPadding: CGFloat { metrics.dockPadding }
+    private var dockHeight: CGFloat { metrics.dockHeight }
+    private var dockWidth: CGFloat { metrics.dockWidth }
+    private var dotDiameter: CGFloat { metrics.scaled(11) }
 
     private func centerX(for index: Int) -> CGFloat {
         dockPadding + (CGFloat(index) + 0.5) * segmentWidth
@@ -51,7 +50,7 @@ public struct PlumLiquidGlassBottomBar: View {
         GeometryReader { proxy in
             // The dock sits in the middle of the window until the "..." button would close
             // in on it, then moves left to keep its distance.
-            let dockOffset = PlumBottomBarMetrics.dockOffset(inWindowOfWidth: proxy.size.width)
+            let dockOffset = metrics.dockOffset(inWindowOfWidth: proxy.size.width)
             ZStack(alignment: .bottom) {
                 if #available(macOS 26.0, *) {
                     modernLiquidGlassLayout(dockOffset: dockOffset)
@@ -70,7 +69,7 @@ public struct PlumLiquidGlassBottomBar: View {
 
     @available(macOS 26.0, *)
     private func modernLiquidGlassLayout(dockOffset: CGFloat) -> some View {
-        GlassEffectContainer(spacing: 14) {
+        GlassEffectContainer(spacing: PlumBottomBarMetrics.edgeInset) {
             ZStack {
                 dockInteractiveContent
                     .glassEffect(.regular, in: .capsule)
@@ -103,8 +102,8 @@ public struct PlumLiquidGlassBottomBar: View {
     // MARK: - 7-Dot Interactive Dock (Selection Pill Behind Dots, Never Covering Them)
 
     private var dockInteractiveContent: some View {
-        let pillWidth: CGFloat = isDraggingPill ? 38 : segmentWidth
-        let pillHeight: CGFloat = isDraggingPill ? 34 : segmentHeight
+        let pillWidth: CGFloat = isDraggingPill ? metrics.scaled(38) : segmentWidth
+        let pillHeight: CGFloat = isDraggingPill ? metrics.scaled(34) : segmentHeight
         let fillOpacity: Double = model.isDark
             ? (isDraggingPill ? 0.34 : 0.26)
             : (isDraggingPill ? 0.28 : 0.20)
@@ -242,7 +241,7 @@ public struct PlumLiquidGlassBottomBar: View {
                 Circle()
                     .strokeBorder(
                         palette.dotSwatch.swiftUIColor.opacity(isActive ? 1.0 : (isHovered ? 0.95 : 0.82)),
-                        lineWidth: isActive ? 2.1 : 1.75
+                        lineWidth: (isActive ? 2.1 : 1.75) * metrics.scale
                     )
                     .frame(width: dotDiameter, height: dotDiameter)
                     .scaleEffect(isActive ? (isDraggingPill ? 1.18 : 1.08) : 1.0)
@@ -250,7 +249,7 @@ public struct PlumLiquidGlassBottomBar: View {
         }
     }
 
-    // MARK: - Full-Circle 40x40 Clickable Liquid Glass "..." Button
+    // MARK: - Full-Circle Clickable Liquid Glass "..." Button
 
     @ViewBuilder
     private func moreMenuButton(useNativeGlass: Bool) -> some View {
@@ -258,7 +257,7 @@ public struct PlumLiquidGlassBottomBar: View {
             model.onPresentMoreMenu?()
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: metrics.scaled(15), weight: .semibold))
                 .foregroundStyle(model.colors.glassIconTint.swiftUIColor)
                 .frame(width: dockHeight, height: dockHeight)
                 .contentShape(Circle())
@@ -294,30 +293,52 @@ public struct PlumLiquidGlassBottomBar: View {
     }
 }
 
-/// Where the bottom bar's two pieces sit, for the AppKit code around the SwiftUI view.
-public enum PlumBottomBarMetrics {
-    /// Seven 34pt segments and 4pt of padding at either end.
-    public static let dockWidth: CGFloat = 246
-    /// Also the diameter of the "..." button.
-    public static let dockHeight: CGFloat = 40
-    /// The bar's distance from the window's bottom and side edges.
+/// Where the bottom bar's two pieces sit and how large they are at an interface size, for
+/// the SwiftUI view and the AppKit code around it.
+public struct PlumBottomBarMetrics {
+    /// The bar's distance from the window's bottom and side edges. The same at every size.
     public static let edgeInset: CGFloat = 14
-
     /// The least space kept between the dock and the "..." button.
     public static let dockToButtonGap: CGFloat = edgeInset
 
+    public let scale: CGFloat
+
+    public init(size: InterfaceSize) {
+        scale = size.scale
+    }
+
+    /// A Normal-size length at this size, on a half-point so it stays sharp on a Retina display.
+    public func scaled(_ length: CGFloat) -> CGFloat {
+        (length * scale * 2).rounded() / 2
+    }
+
+    /// One note's slot in the dock.
+    public var segmentWidth: CGFloat { scaled(34) }
+    public var segmentHeight: CGFloat { scaled(32) }
+    /// The space around the slots inside the dock.
+    public var dockPadding: CGFloat { (dockHeight - segmentHeight) / 2 }
+    /// Also the diameter of the "..." button.
+    public var dockHeight: CGFloat { scaled(40) }
+    public var dockWidth: CGFloat { CGFloat(NotePalette.slotCount) * segmentWidth + dockPadding * 2 }
+
     /// The narrowest window in which the dock can sit in the middle and still keep its gap
     /// from the "..." button.
-    public static let centeredDockMinimumWidth = dockWidth + 2 * (dockToButtonGap + dockHeight + edgeInset)
+    public var centeredDockMinimumWidth: CGFloat {
+        dockWidth + 2 * (Self.dockToButtonGap + dockHeight + Self.edgeInset)
+    }
 
-    /// The narrowest window: the dock has moved left until it is as far from the window's
-    /// left edge as the "..." button is from the right one.
-    public static let minimumWindowWidth = edgeInset + dockWidth + dockToButtonGap + dockHeight + edgeInset
+    /// The narrowest window: at the Normal size, the dock has moved left until it is as far
+    /// from the window's left edge as the "..." button is from the right one. The Small size
+    /// keeps the same limit and has room to spare.
+    public static let minimumWindowWidth: CGFloat = {
+        let normal = PlumBottomBarMetrics(size: .normal)
+        return edgeInset + normal.dockWidth + dockToButtonGap + normal.dockHeight + edgeInset
+    }()
 
     /// How far the dock sits from the middle of a window this wide: zero while there is room
     /// to center it, negative (leftward) below that, so the "..." button never comes closer
     /// than `dockToButtonGap`.
-    public static func dockOffset(inWindowOfWidth width: CGFloat) -> CGFloat {
+    public func dockOffset(inWindowOfWidth width: CGFloat) -> CGFloat {
         min(0, (width - centeredDockMinimumWidth) / 2)
     }
 }
@@ -331,13 +352,14 @@ public final class PlumBottomBarHostingView: NSHostingView<PlumLiquidGlassBottom
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
 
-        let dockWidth = PlumBottomBarMetrics.dockWidth
-        let dockHeight = PlumBottomBarMetrics.dockHeight
+        let metrics = PlumBottomBarMetrics(size: rootView.model.interfaceSize)
+        let dockWidth = metrics.dockWidth
+        let dockHeight = metrics.dockHeight
         let bottomInset = PlumBottomBarMetrics.edgeInset
         let trailingInset = PlumBottomBarMetrics.edgeInset
 
         let dockRect = NSRect(
-            x: (bounds.width - dockWidth) / 2.0 + PlumBottomBarMetrics.dockOffset(inWindowOfWidth: bounds.width) - 4,
+            x: (bounds.width - dockWidth) / 2.0 + metrics.dockOffset(inWindowOfWidth: bounds.width) - 4,
             y: bottomInset - 4,
             width: dockWidth + 8,
             height: dockHeight + 8

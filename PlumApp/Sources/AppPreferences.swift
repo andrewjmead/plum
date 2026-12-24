@@ -335,6 +335,29 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// The size of the note bar and the "..." button.
+public enum InterfaceSize: String, CaseIterable, Identifiable, Codable {
+    case normal
+    case small
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .normal: return "Normal"
+        case .small: return "Small"
+        }
+    }
+
+    /// How large the bar is drawn, as a share of its normal size.
+    public var scale: CGFloat {
+        switch self {
+        case .normal: return 1
+        case .small: return 0.85
+        }
+    }
+}
+
 /// How far a note can scroll past its last line.
 public enum VirtualSpace: String, CaseIterable, Identifiable, Codable {
     /// The last line stops just above the dock.
@@ -412,6 +435,7 @@ public final class AppPreferences: ObservableObject {
         static let isFloating = "plum.isFloating"
         static let cornerMode = "plum.cornerMode"
         static let appearanceMode = "plum.appearanceMode"
+        static let interfaceSize = "plum.interfaceSize"
         static let fontChoice = "plum.fontChoice"
         static let fontSize = "plum.fontSize"
         static let headingFontSize = "plum.headingFontSize"
@@ -439,6 +463,7 @@ public final class AppPreferences: ObservableObject {
         public static let isFloating = false
         public static let cornerMode = false
         public static let appearanceMode = AppearanceMode.system
+        public static let interfaceSize = InterfaceSize.normal
         public static let fontChoice = FontChoice.system
         public static let fontSize: Double = 14.5
         /// Headings start at 1.52 times the body size.
@@ -478,6 +503,10 @@ public final class AppPreferences: ObservableObject {
 
     @Published public var appearanceMode: AppearanceMode {
         didSet { defaults.set(appearanceMode.rawValue, forKey: Keys.appearanceMode) }
+    }
+
+    @Published public var interfaceSize: InterfaceSize {
+        didSet { defaults.set(interfaceSize.rawValue, forKey: Keys.interfaceSize) }
     }
 
     @Published public var fontChoice: FontChoice {
@@ -603,6 +632,7 @@ public final class AppPreferences: ObservableObject {
         isFloating = Default.isFloating
         cornerMode = Default.cornerMode
         appearanceMode = Default.appearanceMode
+        interfaceSize = Default.interfaceSize
         fontChoice = Default.fontChoice
         fontSize = Default.fontSize
         headingFontSize = Default.headingFontSize
@@ -676,6 +706,8 @@ public final class AppPreferences: ObservableObject {
         self.cornerMode = Self.bool(forKey: Keys.cornerMode, in: defaults) ?? Default.cornerMode
         self.appearanceMode = defaults.string(forKey: Keys.appearanceMode).flatMap(AppearanceMode.init(rawValue:))
             ?? Default.appearanceMode
+        self.interfaceSize = defaults.string(forKey: Keys.interfaceSize).flatMap(InterfaceSize.init(rawValue:))
+            ?? Default.interfaceSize
         self.fontChoice = defaults.string(forKey: Keys.fontChoice).flatMap(FontChoice.init(rawValue:))
             ?? Default.fontChoice
 
