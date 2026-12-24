@@ -54,59 +54,71 @@ public final class MenuBarController: NSObject {
         }
     }
 
+    /// Laid out in the same four groups as the window's "..." menu, with the same symbols:
+    /// the update when there is one, what this menu is for, the window's switches, then
+    /// Settings and the way out.
     private func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        // Shown only once a check has found a newer version than this one, as in the "..." menu.
+        // Shown only once a check has found a newer version than this one.
         if let updates, let version = updates.availableVersion {
-            let updateItem = NSMenuItem(title: "Install Update…", action: #selector(menuInstallUpdate), keyEquivalent: "")
-            updateItem.target = self
+            let updateItem = menuItem("Install Update…", symbol: "arrow.down.circle", action: #selector(menuInstallUpdate))
             updateItem.isEnabled = updates.canCheckForUpdates
             updateItem.toolTip = "Version \(version) is available. You have version \(updates.installedVersion)."
             menu.addItem(updateItem)
             menu.addItem(.separator())
         }
 
-        let toggleCombo = preferences.toggleWindowHotkey
-        let toggleItem = NSMenuItem(
-            title: "Toggle Plum",
+        menu.addItem(menuItem(
+            "Toggle Plum",
+            symbol: "macwindow",
             action: #selector(menuToggleWindow),
-            keyEquivalent: toggleCombo.menuKeyEquivalent
-        )
-        toggleItem.keyEquivalentModifierMask = toggleCombo.modifierFlags
-        toggleItem.target = self
-        menu.addItem(toggleItem)
+            combo: preferences.toggleWindowHotkey
+        ))
 
-        let floatCombo = preferences.toggleFloatingHotkey
-        let floatItem = NSMenuItem(
-            title: "Float Window",
+        menu.addItem(.separator())
+
+        let floatItem = menuItem(
+            "Float Window",
+            symbol: preferences.isFloating ? "pin.fill" : "pin",
             action: #selector(menuToggleFloating),
-            keyEquivalent: floatCombo.menuKeyEquivalent
+            combo: preferences.toggleFloatingHotkey
         )
-        floatItem.keyEquivalentModifierMask = floatCombo.modifierFlags
-        floatItem.target = self
         floatItem.state = preferences.isFloating ? .on : .off
         menu.addItem(floatItem)
 
-        let cornerItem = NSMenuItem(title: "Corner Mode", action: #selector(menuToggleCornerMode), keyEquivalent: "")
-        cornerItem.target = self
+        let cornerItem = menuItem(
+            "Corner Mode",
+            symbol: "rectangle.inset.bottomright.filled",
+            action: #selector(menuToggleCornerMode)
+        )
         cornerItem.state = preferences.cornerMode ? .on : .off
         menu.addItem(cornerItem)
 
         menu.addItem(.separator())
 
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        let settingsItem = menuItem("Settings…", symbol: "gearshape", action: #selector(menuOpenSettings))
+        settingsItem.keyEquivalent = ","
         settingsItem.keyEquivalentModifierMask = [.command]
-        settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let quitItem = NSMenuItem(title: "Quit Plum", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = menuItem("Quit Plum", symbol: "power", action: #selector(menuQuit))
+        quitItem.keyEquivalent = "q"
         quitItem.keyEquivalentModifierMask = [.command]
-        quitItem.target = self
         menu.addItem(quitItem)
 
         return menu
+    }
+
+    private func menuItem(_ title: String, symbol: String, action: Selector, combo: KeyCombo? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: combo?.menuKeyEquivalent ?? "")
+        if let combo {
+            item.keyEquivalentModifierMask = combo.modifierFlags
+        }
+        item.target = self
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        return item
     }
 
     @objc private func menuInstallUpdate() { updates?.checkForUpdates() }

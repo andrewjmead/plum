@@ -753,6 +753,9 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
 
     // MARK: - Bottom-Right Native "..." Menu
 
+    /// Laid out in the same four groups as the menu bar icon's menu (`MenuBarController`):
+    /// the update when there is one, what this menu is for, the window's switches, then
+    /// Settings and the way out.
     private func presentMoreMenu() {
         let menu = NSMenu(title: "Plum Actions")
         // Copy and Clear have nothing to act on in an empty note, so each item's state is set here.
@@ -812,6 +815,8 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         )
         menu.addItem(cornerItem)
 
+        menu.addItem(.separator())
+
         let settingsItem = NSMenuItem(
             title: "Settings…",
             action: #selector(menuActionOpenSettings),
@@ -821,8 +826,6 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         settingsItem.target = self
         settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
         menu.addItem(settingsItem)
-
-        menu.addItem(.separator())
 
         let closeItem = NSMenuItem(
             title: "Close",

@@ -12,7 +12,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 - **Liquid Glass, Chromeless UI:**
   - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
   - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
-  - Aligned 40×40 circular bottom-right `…` glass button housing **First Empty Note**, **Clear Current Note**, **Copy Current Note**, **Float Window**, **Corner Mode**, **Settings…**, and **Close** in a native macOS menu.
+  - Aligned 40×40 circular bottom-right `…` glass button housing **First Empty Note**, **Clear Current Note**, **Copy Current Note**, **Float Window**, **Corner Mode**, **Settings…**, and **Close** in a native macOS menu. The menu bar icon's right-click menu is laid out the same way, with **Toggle Plum** in place of the note actions and **Quit Plum** in place of Close.
   - **Interface Size** in Settings draws the dock and the `…` button at Normal size or a slightly smaller Small.
   - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
