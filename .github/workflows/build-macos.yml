@@ -15,8 +15,12 @@ jobs:
     runs-on: macos-26
 
     steps:
+      # The whole history and its tags, which Tools/release-notes.sh reads to list the changes
+      # since the previous release.
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Show Xcode and Swift versions
         run: |
@@ -161,13 +165,10 @@ jobs:
           fi
           mkdir -p dist/appcast
           cp dist/Plum-macOS.zip dist/appcast/
-          # The release notes are this commit's message without its trailers, the
-          # "Co-authored-by:" and similar lines at its end. They are shown in Sparkle's update
-          # window and on the GitHub release.
-          message="$(git log -1 --format=%B)"
-          trailers="$(git log -1 --format='%(trailers)')"
-          notes="$(printf '%s' "${message%"$trailers"}")"
-          printf '%s\n' "$notes" > dist/release-notes.txt
+          # A numbered list of the changes since the previous release, shown in Sparkle's
+          # update window and on the GitHub release.
+          Tools/release-notes.sh "v${{ github.run_number }}" > dist/release-notes.txt
+          cat dist/release-notes.txt
           # generate_appcast uses a text file named after the archive as its release notes.
           cp dist/release-notes.txt dist/appcast/Plum-macOS.txt
           echo "$SPARKLE_PRIVATE_KEY" | build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
