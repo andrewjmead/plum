@@ -34,6 +34,46 @@ public final class ShortcutRecorderCoordinator: ObservableObject {
     }
 }
 
+/// The round refresh-arrow button that puts a setting back to its default: a 24×24 target
+/// with a matching circular focus ring.
+public struct ResetToDefaultButton: View {
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @FocusState private var isFocused: Bool
+
+    public init(help: String, action: @escaping () -> Void) {
+        self.help = help
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.counterclockwise")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(isHovered ? Color.primary : Color.secondary)
+                .frame(width: 24, height: 24)
+                .background(
+                    Circle()
+                        .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
+                )
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: isFocused ? 2.5 : 0)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .help(help)
+    }
+}
+
 /// Interactive macOS hotkey recorder control with:
 /// - Reset button placed to the LEFT of the input so all shortcut fields stay strictly right-aligned
 /// - Properly sized circular 24×24 reset target with matching circular focus ring
@@ -46,13 +86,11 @@ public struct ShortcutRecorderButton: View {
 
     @State private var recorderID = UUID()
     @State private var isHovered = false
-    @State private var isResetHovered = false
     @State private var keyMonitor: Any?
     @State private var mouseMonitor: Any?
     @State private var notificationTokens: [NSObjectProtocol] = []
 
     @FocusState private var isRecorderFocused: Bool
-    @FocusState private var isResetFocused: Bool
 
     private var isRecording: Bool {
         coordinator.activeRecorderID == recorderID
@@ -71,31 +109,10 @@ public struct ShortcutRecorderButton: View {
     public var body: some View {
         HStack(spacing: 6) {
             if combo != defaultCombo {
-                Button(action: {
+                ResetToDefaultButton(help: "Reset to default (\(defaultCombo.displayString))") {
                     stopRecording()
                     combo = defaultCombo
-                }) {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(isResetHovered ? Color.primary : Color.secondary)
-                        .frame(width: 24, height: 24)
-                        .background(
-                            Circle()
-                                .fill(isResetHovered ? Color.primary.opacity(0.08) : Color.clear)
-                        )
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: isResetFocused ? 2.5 : 0)
-                        )
-                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .focused($isResetFocused)
-                .onHover { hovering in
-                    isResetHovered = hovering
-                }
-                .help("Reset to default (\(defaultCombo.displayString))")
             }
 
             Button(action: toggleRecording) {

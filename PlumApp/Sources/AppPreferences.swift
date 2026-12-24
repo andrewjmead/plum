@@ -260,8 +260,12 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
         }
     }
 
-    public static let primaryEditorActions: [EditorShortcutAction] = [
-        .previousNote, .nextNote,
+    /// The three groups Settings lists the shortcuts in, in this order.
+    public static let noteActions: [EditorShortcutAction] = [
+        .previousNote, .nextNote, .firstEmptyNote, .clearNote, .copyNote
+    ]
+
+    public static let textEditingActions: [EditorShortcutAction] = [
         .bold, .italic, .underline,
         .heading, .strikethrough, .inlineCode,
         .insertLink, .pastePlainText
@@ -270,10 +274,6 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
     public static let noteSlotActions: [EditorShortcutAction] = [
         .selectNote1, .selectNote2, .selectNote3, .selectNote4,
         .selectNote5, .selectNote6, .selectNote7
-    ]
-
-    public static let noteManagementActions: [EditorShortcutAction] = [
-        .firstEmptyNote, .clearNote, .copyNote
     ]
 
     public var noteSlotIndex: Int? {
@@ -432,6 +432,29 @@ public final class AppPreferences: ObservableObject {
         static let windowFrame = "plum.windowFrame"
     }
 
+    /// What each setting is on a new Mac, and what Reset All Settings puts it back to.
+    public enum Default {
+        public static let isFloating = false
+        public static let cornerMode = false
+        public static let appearanceMode = AppearanceMode.system
+        public static let fontChoice = FontChoice.system
+        public static let fontSize: Double = 14.5
+        /// Headings start at 1.52 times the body size.
+        public static let headingFontSize: Double = headingFontSize(forBody: fontSize)
+        public static let smartLists = true
+        public static let showScrollFade = true
+        public static let virtualSpace = VirtualSpace.none
+        public static let crossfadeNotes = true
+        public static let swipeBetweenNotes = true
+        public static let escapeHidesWindow = true
+        public static let checkSpelling = true
+        public static let checkGrammar = true
+
+        static func headingFontSize(forBody fontSize: Double) -> Double {
+            (fontSize * 1.52).rounded()
+        }
+    }
+
     private let defaults: UserDefaults
 
     @Published public var selectedNoteIndex: Int {
@@ -456,6 +479,7 @@ public final class AppPreferences: ObservableObject {
     @Published public var fontChoice: FontChoice {
         didSet { defaults.set(fontChoice.rawValue, forKey: Keys.fontChoice) }
     }
+
 
     @Published public var fontSize: Double {
         didSet { defaults.set(fontSize, forKey: Keys.fontSize) }
@@ -531,6 +555,31 @@ public final class AppPreferences: ObservableObject {
         editorShortcuts.removeAll()
     }
 
+    /// Puts every setting back to its default. Notes, the selected note, and the window's
+    /// place on screen are not settings and stay as they are.
+    public func resetAllSettings() {
+        isFloating = Default.isFloating
+        cornerMode = Default.cornerMode
+        appearanceMode = Default.appearanceMode
+        fontChoice = Default.fontChoice
+        fontSize = Default.fontSize
+        headingFontSize = Default.headingFontSize
+        smartLists = Default.smartLists
+        showScrollFade = Default.showScrollFade
+        virtualSpace = Default.virtualSpace
+        crossfadeNotes = Default.crossfadeNotes
+        swipeBetweenNotes = Default.swipeBetweenNotes
+        escapeHidesWindow = Default.escapeHidesWindow
+        checkSpelling = Default.checkSpelling
+        checkGrammar = Default.checkGrammar
+        toggleWindowHotkey = .defaultToggleWindow
+        toggleFloatingHotkey = .defaultToggleFloating
+        resetEditorShortcuts()
+        if launchAtLogin {
+            launchAtLogin = false
+        }
+    }
+
     public var hasCustomEditorShortcuts: Bool {
         !editorShortcuts.isEmpty
     }
@@ -579,25 +628,15 @@ public final class AppPreferences: ObservableObject {
         self.defaults = defaults
         let storedIdx = defaults.object(forKey: Keys.selectedNoteIndex) as? Int ?? 0
         self.selectedNoteIndex = max(0, min(NotePalette.slotCount - 1, storedIdx))
-        self.isFloating = defaults.bool(forKey: Keys.isFloating)
-        self.cornerMode = defaults.bool(forKey: Keys.cornerMode)
-
-        if let rawAppearance = defaults.string(forKey: Keys.appearanceMode),
-           let mode = AppearanceMode(rawValue: rawAppearance) {
-            self.appearanceMode = mode
-        } else {
-            self.appearanceMode = .system
-        }
-
-        if let rawFont = defaults.string(forKey: Keys.fontChoice),
-           let choice = FontChoice(rawValue: rawFont) {
-            self.fontChoice = choice
-        } else {
-            self.fontChoice = .system
-        }
+        self.isFloating = Self.bool(forKey: Keys.isFloating, in: defaults) ?? Default.isFloating
+        self.cornerMode = Self.bool(forKey: Keys.cornerMode, in: defaults) ?? Default.cornerMode
+        self.appearanceMode = defaults.string(forKey: Keys.appearanceMode).flatMap(AppearanceMode.init(rawValue:))
+            ?? Default.appearanceMode
+        self.fontChoice = defaults.string(forKey: Keys.fontChoice).flatMap(FontChoice.init(rawValue:))
+            ?? Default.fontChoice
 
         let storedSize = defaults.double(forKey: Keys.fontSize)
-        let fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : 14.5
+        let fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : Default.fontSize
         self.fontSize = fontSize
 
         let storedHeadingSize = defaults.double(forKey: Keys.headingFontSize)
@@ -606,66 +645,38 @@ public final class AppPreferences: ObservableObject {
         } else {
             // Headings used to be 1.52 times the body size. A Mac without the setting starts
             // from that size, saved here so that a later change to the body leaves it alone.
-            let derived = (fontSize * 1.52).rounded()
+            let derived = Default.headingFontSize(forBody: fontSize)
             self.headingFontSize = derived
             defaults.set(derived, forKey: Keys.headingFontSize)
         }
 
-        if defaults.object(forKey: Keys.smartLists) != nil {
-            self.smartLists = defaults.bool(forKey: Keys.smartLists)
-        } else {
-            self.smartLists = true
-        }
-
-        if defaults.object(forKey: Keys.showScrollFade) != nil {
-            self.showScrollFade = defaults.bool(forKey: Keys.showScrollFade)
-        } else {
-            self.showScrollFade = true
-        }
+        self.smartLists = Self.bool(forKey: Keys.smartLists, in: defaults) ?? Default.smartLists
+        self.showScrollFade = Self.bool(forKey: Keys.showScrollFade, in: defaults) ?? Default.showScrollFade
 
         if let rawVirtualSpace = defaults.string(forKey: Keys.virtualSpace),
            let mode = VirtualSpace(rawValue: rawVirtualSpace) {
             self.virtualSpace = mode
         } else {
             // Before the Half option, this setting was an on/off switch.
-            self.virtualSpace = defaults.bool(forKey: Keys.virtualSpaceEnabled) ? .full : .none
+            self.virtualSpace = defaults.bool(forKey: Keys.virtualSpaceEnabled) ? .full : Default.virtualSpace
         }
 
-        if defaults.object(forKey: Keys.crossfadeNotes) != nil {
-            self.crossfadeNotes = defaults.bool(forKey: Keys.crossfadeNotes)
-        } else {
-            self.crossfadeNotes = true
-        }
-
-        if defaults.object(forKey: Keys.swipeBetweenNotes) != nil {
-            self.swipeBetweenNotes = defaults.bool(forKey: Keys.swipeBetweenNotes)
-        } else {
-            self.swipeBetweenNotes = true
-        }
-
-        if defaults.object(forKey: Keys.escapeHidesWindow) != nil {
-            self.escapeHidesWindow = defaults.bool(forKey: Keys.escapeHidesWindow)
-        } else {
-            self.escapeHidesWindow = true
-        }
-
-        if defaults.object(forKey: Keys.checkSpelling) != nil {
-            self.checkSpelling = defaults.bool(forKey: Keys.checkSpelling)
-        } else {
-            self.checkSpelling = true
-        }
-
-        if defaults.object(forKey: Keys.checkGrammar) != nil {
-            self.checkGrammar = defaults.bool(forKey: Keys.checkGrammar)
-        } else {
-            self.checkGrammar = true
-        }
+        self.crossfadeNotes = Self.bool(forKey: Keys.crossfadeNotes, in: defaults) ?? Default.crossfadeNotes
+        self.swipeBetweenNotes = Self.bool(forKey: Keys.swipeBetweenNotes, in: defaults) ?? Default.swipeBetweenNotes
+        self.escapeHidesWindow = Self.bool(forKey: Keys.escapeHidesWindow, in: defaults) ?? Default.escapeHidesWindow
+        self.checkSpelling = Self.bool(forKey: Keys.checkSpelling, in: defaults) ?? Default.checkSpelling
+        self.checkGrammar = Self.bool(forKey: Keys.checkGrammar, in: defaults) ?? Default.checkGrammar
 
         self.toggleWindowHotkey = Self.loadCombo(forKey: Keys.toggleWindowHotkey, defaults: defaults)
             ?? .defaultToggleWindow
         self.toggleFloatingHotkey = Self.loadCombo(forKey: Keys.toggleFloatingHotkey, defaults: defaults)
             ?? .defaultToggleFloating
         self.editorShortcuts = Self.loadEditorShortcuts(defaults: defaults)
+    }
+
+    /// A stored switch, or nil when it has never been set.
+    private static func bool(forKey key: String, in defaults: UserDefaults) -> Bool? {
+        defaults.object(forKey: key) == nil ? nil : defaults.bool(forKey: key)
     }
 
     private func saveEditorShortcuts() {

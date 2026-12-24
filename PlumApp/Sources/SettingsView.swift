@@ -10,7 +10,7 @@ public struct SettingsView: View {
     @StateObject private var recorderCoordinator: ShortcutRecorderCoordinator
 
     @State private var feedbackMessage: String?
-    @State private var showNoteSlotShortcuts = false
+    @State private var isConfirmingReset = false
 
     public init(
         preferences: AppPreferences,
@@ -31,7 +31,35 @@ public struct SettingsView: View {
 
     public var body: some View {
         Form {
+            Section("Updates") {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let version = updates.availableVersion {
+                            Text("Version \(version) is available")
+                            Text("You have version \(updates.installedVersion)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Version \(updates.installedVersion)")
+                            Text("Plum looks for a newer version each time its window opens")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button("Check for Updates…") {
+                        updates.checkForUpdates()
+                    }
+                    .disabled(!updates.canCheckForUpdates)
+                }
+            }
+
             Section("General") {
+                Toggle("Launch Plum at Login", isOn: Binding(
+                    get: { preferences.launchAtLogin },
+                    set: { preferences.launchAtLogin = $0 }
+                ))
+
                 Toggle(isOn: $preferences.isFloating) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Float Window")
@@ -57,34 +85,6 @@ public struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                }
-
-                Toggle("Launch Plum at Login", isOn: Binding(
-                    get: { preferences.launchAtLogin },
-                    set: { preferences.launchAtLogin = $0 }
-                ))
-            }
-
-            Section("Updates") {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let version = updates.availableVersion {
-                            Text("Version \(version) is available")
-                            Text("You have version \(updates.installedVersion)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text("Version \(updates.installedVersion)")
-                            Text("Plum looks for a newer version each time its window opens")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Button("Check for Updates…") {
-                        updates.checkForUpdates()
-                    }
-                    .disabled(!updates.canCheckForUpdates)
                 }
             }
 
@@ -134,23 +134,21 @@ public struct SettingsView: View {
                     }
                 }
 
-                HStack {
-                    Text("Font Size")
-                    Slider(value: $preferences.fontSize, in: 12...22, step: 0.5)
-                    Text("\(String(format: "%.1f", preferences.fontSize)) pt")
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 46, alignment: .trailing)
-                }
+                pointSliderRow(
+                    "Font Size",
+                    value: $preferences.fontSize,
+                    in: 12...22,
+                    step: 0.5,
+                    defaultValue: AppPreferences.Default.fontSize
+                )
 
-                HStack {
-                    Text("Heading Size")
-                    Slider(value: $preferences.headingFontSize, in: 12...36, step: 1)
-                    Text("\(String(format: "%.1f", preferences.headingFontSize)) pt")
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 46, alignment: .trailing)
-                }
+                pointSliderRow(
+                    "Heading Size",
+                    value: $preferences.headingFontSize,
+                    in: 12...36,
+                    step: 1,
+                    defaultValue: AppPreferences.Default.headingFontSize
+                )
 
                 Toggle(isOn: $preferences.showScrollFade) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -200,6 +198,32 @@ public struct SettingsView: View {
                 Toggle("Check Grammar While Typing", isOn: $preferences.checkGrammar)
             }
 
+            Section("Editor & Navigation Shortcuts") {
+                // Moving between notes and acting on one, then text editing, then the notes by number.
+                ForEach(EditorShortcutAction.noteActions) { action in
+                    editorShortcutRow(for: action)
+                }
+
+                ForEach(EditorShortcutAction.textEditingActions) { action in
+                    editorShortcutRow(for: action)
+                }
+
+                ForEach(EditorShortcutAction.noteSlotActions) { action in
+                    editorShortcutRow(for: action)
+                }
+
+                if preferences.hasCustomEditorShortcuts {
+                    HStack {
+                        Spacer()
+                        Button("Reset All Editor Shortcuts") {
+                            recorderCoordinator.cancelAll()
+                            preferences.resetEditorShortcuts()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
+
             Section("Sync & Data (macOS + iOS Ready)") {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: syncSymbolName)
@@ -240,29 +264,17 @@ public struct SettingsView: View {
                 }
             }
 
-            Section("Editor & Navigation Shortcuts") {
-                ForEach(EditorShortcutAction.primaryEditorActions) { action in
-                    editorShortcutRow(for: action)
-                }
-
-                DisclosureGroup("Switch to Note 1–7", isExpanded: $showNoteSlotShortcuts) {
-                    ForEach(EditorShortcutAction.noteSlotActions) { action in
-                        editorShortcutRow(for: action)
+            Section {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Reset All Settings")
+                        Text("Put every setting and shortcut back to its default. Your notes are not changed")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                }
-
-                ForEach(EditorShortcutAction.noteManagementActions) { action in
-                    editorShortcutRow(for: action)
-                }
-
-                if preferences.hasCustomEditorShortcuts {
-                    HStack {
-                        Spacer()
-                        Button("Reset All Editor Shortcuts") {
-                            recorderCoordinator.cancelAll()
-                            preferences.resetEditorShortcuts()
-                        }
-                        .controlSize(.small)
+                    Spacer()
+                    Button("Reset…") {
+                        isConfirmingReset = true
                     }
                 }
             }
@@ -275,6 +287,47 @@ public struct SettingsView: View {
             idealHeight: 620
         )
         .preferredColorScheme(preferences.appearanceMode.colorScheme)
+        .alert("Reset all settings?", isPresented: $isConfirmingReset) {
+            Button("Reset", role: .destructive) {
+                recorderCoordinator.cancelAll()
+                preferences.resetAllSettings()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every setting and shortcut goes back to its default. Your notes are not changed.")
+        }
+    }
+
+    /// A slider for a length in points, with its value and a button that puts the default
+    /// back. The button keeps its place while hidden, so the slider does not change width
+    /// under the pointer as it leaves the default.
+    private func pointSliderRow(
+        _ title: String,
+        value: Binding<Double>,
+        in range: ClosedRange<Double>,
+        step: Double,
+        defaultValue: Double
+    ) -> some View {
+        let isDefault = value.wrappedValue == defaultValue
+        return HStack {
+            Text(title)
+                .frame(width: 124, alignment: .leading)
+            // Without this a slider in a form keeps half its width for a label it does not have.
+            Slider(value: value, in: range, step: step)
+                .labelsHidden()
+            Text("\(String(format: "%.1f", value.wrappedValue)) pt")
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 46, alignment: .trailing)
+            ResetToDefaultButton(help: "Reset to default (\(String(format: "%.1f", defaultValue)) pt)") {
+                value.wrappedValue = defaultValue
+            }
+            // The 24pt target would make these rows taller than the ones around them.
+            .padding(.vertical, -4)
+            .opacity(isDefault ? 0 : 1)
+            .disabled(isDefault)
+            .accessibilityHidden(isDefault)
+        }
     }
 
     private func editorShortcutRow(for action: EditorShortcutAction) -> some View {
