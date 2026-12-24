@@ -48,13 +48,75 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Ad-hoc sign and verify bundle
+      # Pull requests cannot read the signing secrets, so their builds are only ad-hoc signed.
+      - name: Ad-hoc sign Plum.app
+        if: github.event_name == 'pull_request'
         run: |
           APP_PATH="build/DerivedData/Build/Products/Release/Plum.app"
           test -d "$APP_PATH"
           codesign --force --deep --sign - "$APP_PATH"
           codesign --verify --verbose=2 "$APP_PATH"
+
+      - name: Import the Developer ID certificate and the notary key
+        if: github.event_name != 'pull_request'
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          if [ -z "$DEVELOPER_ID_P12_BASE64" ] || [ -z "$APPLE_API_PRIVATE_KEY" ]; then
+            echo "::error::The DEVELOPER_ID_P12_BASE64 and APPLE_API_PRIVATE_KEY secrets must be set to sign and notarize Plum."
+            exit 1
+          fi
+          # A keychain of its own, so codesign can use the certificate without a password prompt.
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -P "$DEVELOPER_ID_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Developer ID Application"; then
+            echo "::error::DEVELOPER_ID_P12_BASE64 holds no valid Developer ID Application certificate with its private key."
+            exit 1
+          fi
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      # Signed from the inside out, in the order Sparkle documents for its helpers
+      # (https://sparkle-project.org/documentation/sandboxing/#code-signing). `--deep` would
+      # sign them all alike and drop the Downloader service's own entitlements.
+      - name: Sign Plum.app with Developer ID
+        if: github.event_name != 'pull_request'
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release/Plum.app"
+          SPARKLE="$APP_PATH/Contents/Frameworks/Sparkle.framework"
+          sign() {
+            codesign --force --options runtime --timestamp --sign "Developer ID Application" "$@"
+          }
+          sign "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
+          sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+          sign "$SPARKLE/Versions/B/Autoupdate"
+          sign "$SPARKLE/Versions/B/Updater.app"
+          sign "$SPARKLE"
+          sign "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           file "$APP_PATH/Contents/MacOS/Plum"
+
+      # Stapled, so the app opens on a Mac that is offline the first time it runs.
+      - name: Notarize and staple Plum.app
+        if: github.event_name != 'pull_request'
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release/Plum.app"
+          ditto -c -k --keepParent "$APP_PATH" "$RUNNER_TEMP/Plum-notarize.zip"
+          Tools/notarize.sh "$RUNNER_TEMP/Plum-notarize.zip"
+          xcrun stapler staple "$APP_PATH"
 
       - name: Render 508x482 macOS preview snapshot
         run: |
@@ -70,6 +132,19 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent build/DerivedData/Build/Products/Release/Plum.app dist/Plum-macOS.zip
           hdiutil create -volname "Plum" -srcfolder dist/dmg-root -ov -format UDZO dist/Plum.dmg
           ls -lh dist/
+
+      - name: Sign, notarize, and staple Plum.dmg
+        if: github.event_name != 'pull_request'
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          codesign --force --timestamp --sign "Developer ID Application" dist/Plum.dmg
+          Tools/notarize.sh dist/Plum.dmg
+          xcrun stapler staple dist/Plum.dmg
+          # What Gatekeeper will say about a copy downloaded in a browser.
+          spctl --assess --type open --context context:primary-signature --verbose=2 dist/Plum.dmg
+          spctl --assess --type execute --verbose=2 build/DerivedData/Build/Products/Release/Plum.app
 
       # The feed Sparkle reads inside the app (SUFeedURL in Info.plist): one entry for this
       # build, signed with the EdDSA key whose public half is SUPublicEDKey.
@@ -131,8 +206,8 @@ jobs:
           retention-days: 30
 
   # Every build of main becomes a GitHub release tagged with its build number. The newest
-  # release's appcast.xml is the feed Plum checks for updates, and Tools/update.sh installs
-  # from the newest release too.
+  # release's Plum.dmg is the download the README links to, and its appcast.xml is the feed
+  # Plum checks for updates.
   release:
     if: github.ref == 'refs/heads/main'
     needs: build-and-test

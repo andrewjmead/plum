@@ -22,23 +22,26 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 
 ## Install and Update
 
-One command installs Plum, or updates it to the newest build, and opens it:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/andrewjmead/plum/main/Tools/update.sh | bash
-```
-
-It downloads the newest build, quits Plum if it is running, replaces `/Applications/Plum.app`, and opens it again. When the newest build is already installed it says so and changes nothing. A build downloaded this way is not quarantined, so macOS opens it without a Gatekeeper prompt.
+Download **[Plum.dmg](https://github.com/andrewjmead/plum/releases/latest/download/Plum.dmg)**, open it, and drag `Plum.app` to Applications. Plum is signed with an Apple Developer ID and notarized by Apple, so macOS opens it without a Gatekeeper warning.
 
 Once installed, Plum updates itself with [Sparkle](https://sparkle-project.org). Each time its window opens, and at most once every five minutes, it quietly looks for a newer build. When there is one, **Install Update…** appears in the `…` menu and opens Sparkle's update window, which downloads the build, installs it, and relaunches Plum. **Settings → Updates → Check for Updates…** looks right away.
 
 Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and publishes the result as a [GitHub release](https://github.com/andrewjmead/plum/releases) tagged `build-<number>`, with three files:
 
-- **`Plum.dmg`** (drag `Plum.app` to Applications)
-- **`Plum-macOS.zip`**
-- **`appcast.xml`**, the update feed Plum reads from the newest release. The workflow signs it with the `SPARKLE_PRIVATE_KEY` repository secret, an EdDSA key whose public half is `SUPublicEDKey` in `Info.plist`. Plum installs only updates signed with that key.
+- **`Plum.dmg`**, the download above.
+- **`Plum-macOS.zip`**, the same app as the archive Sparkle installs updates from.
+- **`appcast.xml`**, the update feed Plum reads from the newest release. Plum installs only updates signed with the EdDSA key whose public half is `SUPublicEDKey` in `Info.plist`.
 
-> **Downloading in a Browser (Ad-Hoc Signed Build):** Builds are ad-hoc signed rather than Apple-notarized, so macOS Gatekeeper blocks a copy downloaded in a browser the first time it is opened. Right-click `Plum.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Plum.app`), then launch normally.
+The workflow reads its signing material from repository secrets:
+
+| Secret | What it holds |
+| --- | --- |
+| `DEVELOPER_ID_P12_BASE64` | A Developer ID Application certificate with its private key, exported as a `.p12` file and base64-encoded |
+| `DEVELOPER_ID_P12_PASSWORD` | The password of that `.p12` file |
+| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`, `APPLE_API_PRIVATE_KEY` | An App Store Connect team API key, for Apple's notary service: its key ID, its issuer ID, and the contents of its `.p8` file |
+| `SPARKLE_PRIVATE_KEY` | The private half of the EdDSA key that signs updates |
+
+Pull requests cannot read these secrets, so their builds are ad-hoc signed and are not published.
 
 ---
 
