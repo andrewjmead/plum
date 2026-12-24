@@ -725,12 +725,12 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
         let noteHasText = activeTextView()?.isBlank == false
         menu.addItem(noteMenuItem(for: .firstEmptyNote, symbol: "plus", action: #selector(menuActionFirstEmptyNote)))
-        let copyItem = noteMenuItem(for: .copyNote, symbol: "doc.on.doc", action: #selector(menuActionCopyNote))
-        copyItem.isEnabled = noteHasText
-        menu.addItem(copyItem)
         let clearItem = noteMenuItem(for: .clearNote, symbol: "eraser", action: #selector(menuActionClearNote))
         clearItem.isEnabled = noteHasText
         menu.addItem(clearItem)
+        let copyItem = noteMenuItem(for: .copyNote, symbol: "doc.on.doc", action: #selector(menuActionCopyNote))
+        copyItem.isEnabled = noteHasText
+        menu.addItem(copyItem)
 
         menu.addItem(.separator())
 

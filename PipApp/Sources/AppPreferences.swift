@@ -273,7 +273,7 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
     ]
 
     public static let noteManagementActions: [EditorShortcutAction] = [
-        .firstEmptyNote, .copyNote, .clearNote
+        .firstEmptyNote, .clearNote, .copyNote
     ]
 
     public var noteSlotIndex: Int? {
