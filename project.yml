@@ -40,8 +40,8 @@ targets:
         PRODUCT_NAME: Plum
         PRODUCT_BUNDLE_IDENTIFIER: com.grabplum.app
         INFOPLIST_FILE: PlumApp/Resources/Info.plist
-        MARKETING_VERSION: "1.0.0"
-        # The build workflow sets this to its run number, so every published build counts up.
+        # Plum's version is this one number, with no 1.0.0 beside it. The build workflow sets
+        # it to its run number, so every published version counts up.
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMBINE_HIDPI_IMAGES: YES

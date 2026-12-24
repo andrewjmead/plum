@@ -15,12 +15,13 @@ public final class UpdateController: NSObject, ObservableObject {
     /// Checks nobody asked for are at least this far apart.
     private static let quietCheckInterval: TimeInterval = 5 * 60
 
-    /// The newer build the last check found, if it found one.
-    @Published public private(set) var availableBuild: String?
+    /// The newer version the last check found, if it found one. Plum's version is a single
+    /// number that counts up.
+    @Published public private(set) var availableVersion: String?
     /// False while Sparkle is already checking, downloading, or installing.
     @Published public private(set) var canCheckForUpdates = false
 
-    public let installedBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+    public let installedVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
 
     private var sparkle: SPUStandardUpdaterController!
     private var lastQuietCheck: Date?
@@ -46,7 +47,7 @@ public final class UpdateController: NSObject, ObservableObject {
     }
 
     /// Looks for a newer build without showing anything, unless it last looked under five
-    /// minutes ago. The answer arrives in `availableBuild`.
+    /// minutes ago. The answer arrives in `availableVersion`.
     public func checkQuietlyIfDue() {
         let updater = sparkle.updater
         guard updater.canCheckForUpdates else { return }
@@ -66,13 +67,13 @@ public final class UpdateController: NSObject, ObservableObject {
 
 extension UpdateController: SPUUpdaterDelegate {
     public nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        let build = item.versionString
-        Task { @MainActor in self.availableBuild = build }
+        let version = item.versionString
+        Task { @MainActor in self.availableVersion = version }
     }
 
     /// Also called for a build the user chose to skip in Sparkle's window. A check that fails,
     /// such as one made offline, does not end up here, so a build found earlier stays offered.
     public nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
-        Task { @MainActor in self.availableBuild = nil }
+        Task { @MainActor in self.availableVersion = nil }
     }
 }

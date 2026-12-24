@@ -152,7 +152,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/
+          DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/download/v${{ github.run_number }}/
           RELEASES_URL: https://github.com/${{ github.repository }}/releases
         run: |
           if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
@@ -213,9 +213,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Every build of main becomes a GitHub release tagged with its build number. The newest
-  # release's Plum.dmg is the download the README links to, and its appcast.xml is the feed
-  # Plum checks for updates.
+  # Every build of main becomes a GitHub release tagged with its version, the workflow's run
+  # number. The newest release's Plum.dmg is the download the README links to, and its
+  # appcast.xml is the feed Plum checks for updates.
   release:
     if: github.ref == 'refs/heads/main'
     needs: build-and-test
@@ -246,7 +246,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: build-${{ github.run_number }}
+          TAG: v${{ github.run_number }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             # A re-run of this workflow run: replace the files on the release it already made.
@@ -254,7 +254,7 @@ jobs:
           else
             gh release create "$TAG" dist/Plum.dmg dist/Plum-macOS.zip dist/appcast.xml \
               --target "$GITHUB_SHA" \
-              --title "Plum build ${{ github.run_number }}" \
+              --title "Plum ${{ github.run_number }}" \
               --notes-file dist/release-notes.txt \
               --latest
           fi

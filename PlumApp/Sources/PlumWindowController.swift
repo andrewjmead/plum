@@ -758,8 +758,8 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         // Copy and Clear have nothing to act on in an empty note, so each item's state is set here.
         menu.autoenablesItems = false
 
-        // Shown only once a check has found a newer build than this one.
-        if let updates, let build = updates.availableBuild {
+        // Shown only once a check has found a newer version than this one.
+        if let updates, let version = updates.availableVersion {
             let updateItem = NSMenuItem(
                 title: "Install Update…",
                 action: #selector(menuActionInstallUpdate),
@@ -768,7 +768,7 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
             updateItem.target = self
             updateItem.isEnabled = updates.canCheckForUpdates
             updateItem.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "Install Update")
-            updateItem.toolTip = "Build \(build) is available. This is build \(updates.installedBuild)."
+            updateItem.toolTip = "Version \(version) is available. You have version \(updates.installedVersion)."
             menu.addItem(updateItem)
             menu.addItem(.separator())
         }

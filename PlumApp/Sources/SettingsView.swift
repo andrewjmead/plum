@@ -65,14 +65,14 @@ public struct SettingsView: View {
             Section("Updates") {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        if let build = updates.availableBuild {
-                            Text("Plum build \(build) is available")
-                            Text("This is build \(updates.installedBuild)")
+                        if let version = updates.availableVersion {
+                            Text("Version \(version) is available")
+                            Text("You have version \(updates.installedVersion)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text("Plum build \(updates.installedBuild)")
-                            Text("Plum looks for a newer build each time its window opens")
+                            Text("Version \(updates.installedVersion)")
+                            Text("Plum looks for a newer version each time its window opens")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
