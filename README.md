@@ -8,11 +8,11 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 - **Two Global Keyboard Shortcuts (Customizable in Settings):**
   - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Plum to the front on your active Space, or hides it and returns focus straight back to your previous app.
   - **Float / Unfloat (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — instantly pins or unpins Plum above all other windows.
-- **Optional Corner Mode (off by default):** Plum rests in a corner of the screen with an even 10pt margin, like a Picture in Picture window. Drag it by the top or bottom edge and throw it toward another corner, and it glides there.
+- **Optional Corner Mode (off by default):** Plum rests in a corner of the screen with an even 10pt margin, like a Picture in Picture window. Drag it by the top or bottom edge and throw it toward another corner, and it glides there. Turn it on in Settings, the `…` menu, or the menu bar icon's right-click menu.
 - **Liquid Glass, Chromeless UI:**
   - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
   - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
-  - Aligned 40×40 circular bottom-right `…` glass button housing **First Empty Note**, **Clear Text**, **Copy Text**, **Float Window**, **Settings…**, and **Close** in a native macOS menu.
+  - Aligned 40×40 circular bottom-right `…` glass button housing **First Empty Note**, **Clear Current Note**, **Copy Current Note**, **Float Window**, **Corner Mode**, **Settings…**, and **Close** in a native macOS menu.
   - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
 - **Rich Text Tinted to Each Note:** `⌘B` bold and `⌘⇧H` headings automatically tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. Includes smart paste and optional smart lists: `- ` or `* ` becomes `• `, and a line that starts with `1. ` begins a numbered list that Return continues.
@@ -83,8 +83,8 @@ When you build the companion iOS app later, add `Packages/PlumCore` as a local S
 | Switch to Note 1–7 | `⌘1` – `⌘7` |
 | Previous / Next Note | `⌘⇧[` / `⌘⇧]` (or `⌃⇧Tab` / `⌃Tab`) |
 | First Empty Note (shakes the window when all 7 are used) | `⌘N` |
-| Clear Text (undo with `⌘Z`) | `⌘⇧N` |
-| Copy Text (the whole note) | `⌘⇧C` |
+| Clear Current Note (undo with `⌘Z`) | `⌘⇧N` |
+| Copy Current Note | `⌘⇧C` |
 | Bold (Accent Tinted) | `⌘B` |
 | Italic / Underline | `⌘I` / `⌘U` |
 | Heading / Strikethrough / Inline Code | `⌘⇧H` / `⌘⇧X` / `⌘⇧K` |

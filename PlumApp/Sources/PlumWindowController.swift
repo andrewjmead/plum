@@ -799,6 +799,19 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         )
         menu.addItem(floatItem)
 
+        let cornerItem = NSMenuItem(
+            title: "Corner Mode",
+            action: #selector(menuActionToggleCornerMode),
+            keyEquivalent: ""
+        )
+        cornerItem.target = self
+        cornerItem.state = preferences.cornerMode ? .on : .off
+        cornerItem.image = NSImage(
+            systemSymbolName: "rectangle.inset.bottomright.filled",
+            accessibilityDescription: "Corner Mode"
+        )
+        menu.addItem(cornerItem)
+
         let settingsItem = NSMenuItem(
             title: "Settings…",
             action: #selector(menuActionOpenSettings),
@@ -872,6 +885,10 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
 
     @objc private func menuActionToggleFloating() {
         toggleFloating()
+    }
+
+    @objc private func menuActionToggleCornerMode() {
+        preferences.cornerMode.toggle()
     }
 
     @objc private func menuActionOpenSettings() {

@@ -210,8 +210,8 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
         case .selectNote6: return "Note 6 (Sky)"
         case .selectNote7: return "Note 7 (Sage)"
         case .firstEmptyNote: return "First Empty Note"
-        case .copyNote: return "Copy Text"
-        case .clearNote: return "Clear Text"
+        case .copyNote: return "Copy Current Note"
+        case .clearNote: return "Clear Current Note"
         }
     }
 
