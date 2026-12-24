@@ -34,5 +34,11 @@
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/andrewjmead/plum/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>l/yM1YCQRyG4AyhCfDwHpOLFVc3dSQieI990IKUbspc=</string>
 </dict>
 </plist>

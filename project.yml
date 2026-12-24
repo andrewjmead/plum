@@ -9,6 +9,10 @@ options:
 packages:
   PlumCore:
     path: Packages/PlumCore
+  # Pinned, because the generated project's Package.resolved is not committed.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.1
 
 settings:
   base:
@@ -27,6 +31,7 @@ targets:
     dependencies:
       - package: PlumCore
         product: PlumCore
+      - package: Sparkle
       - sdk: Carbon.framework
       - sdk: CloudKit.framework
       - sdk: ServiceManagement.framework

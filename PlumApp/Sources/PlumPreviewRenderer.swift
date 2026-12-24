@@ -38,6 +38,7 @@ public enum PlumPreviewRenderer {
         let controller = PlumWindowController(
             repository: repo,
             preferences: prefs,
+            updates: nil,
             onOpenSettings: {}
         )
         // Push the seeded documents into the pre-warmed editors.

@@ -296,6 +296,8 @@ public final class PlumPanel: NSPanel {
 public final class PlumWindowController: NSWindowController, NSWindowDelegate, PlumTextViewCommandDelegate {
     private let repository: NoteRepository
     private let preferences: AppPreferences
+    /// Nil for the preview snapshot, which must not start the updater.
+    private let updates: UpdateController?
     private let onOpenSettings: () -> Void
 
     private let rootContainer = PlumRootView()
@@ -337,10 +339,12 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
     public init(
         repository: NoteRepository,
         preferences: AppPreferences,
+        updates: UpdateController?,
         onOpenSettings: @escaping () -> Void
     ) {
         self.repository = repository
         self.preferences = preferences
+        self.updates = updates
         self.onOpenSettings = onOpenSettings
 
         // A frame saved before the minimum width grew can be narrower than the window allows.
@@ -728,6 +732,7 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         focusActiveEditor()
+        updates?.checkQuietlyIfDue()
     }
 
     public func sendToBack() {
@@ -747,6 +752,21 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         let menu = NSMenu(title: "Plum Actions")
         // Copy and Clear have nothing to act on in an empty note, so each item's state is set here.
         menu.autoenablesItems = false
+
+        // Shown only once a check has found a newer build than this one.
+        if let updates, let build = updates.availableBuild {
+            let updateItem = NSMenuItem(
+                title: "Install Update…",
+                action: #selector(menuActionInstallUpdate),
+                keyEquivalent: ""
+            )
+            updateItem.target = self
+            updateItem.isEnabled = updates.canCheckForUpdates
+            updateItem.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "Install Update")
+            updateItem.toolTip = "Build \(build) is available. This is build \(updates.installedBuild)."
+            menu.addItem(updateItem)
+            menu.addItem(.separator())
+        }
 
         let noteHasText = activeTextView()?.isBlank == false
         menu.addItem(noteMenuItem(for: .firstEmptyNote, symbol: "plus", action: #selector(menuActionFirstEmptyNote)))
@@ -825,6 +845,10 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         item.target = self
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: shortcut.displayName)
         return item
+    }
+
+    @objc private func menuActionInstallUpdate() {
+        updates?.checkForUpdates()
     }
 
     @objc private func menuActionFirstEmptyNote() {

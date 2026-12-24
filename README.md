@@ -30,10 +30,13 @@ curl -fsSL https://raw.githubusercontent.com/andrewjmead/plum/main/Tools/update.
 
 It downloads the newest build, quits Plum if it is running, replaces `/Applications/Plum.app`, and opens it again. When the newest build is already installed it says so and changes nothing. A build downloaded this way is not quarantined, so macOS opens it without a Gatekeeper prompt.
 
-Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and publishes the result as a [GitHub release](https://github.com/andrewjmead/plum/releases) tagged `build-<number>`, with two files:
+Once installed, Plum updates itself with [Sparkle](https://sparkle-project.org). Each time its window opens, and at most once every five minutes, it quietly looks for a newer build. When there is one, **Install Update…** appears in the `…` menu and opens Sparkle's update window, which downloads the build, installs it, and relaunches Plum. **Settings → Updates → Check for Updates…** looks right away.
+
+Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and publishes the result as a [GitHub release](https://github.com/andrewjmead/plum/releases) tagged `build-<number>`, with three files:
 
 - **`Plum.dmg`** (drag `Plum.app` to Applications)
 - **`Plum-macOS.zip`**
+- **`appcast.xml`**, the update feed Plum reads from the newest release. The workflow signs it with the `SPARKLE_PRIVATE_KEY` repository secret, an EdDSA key whose public half is `SUPublicEDKey` in `Info.plist`. Plum installs only updates signed with that key.
 
 > **Downloading in a Browser (Ad-Hoc Signed Build):** Builds are ad-hoc signed rather than Apple-notarized, so macOS Gatekeeper blocks a copy downloaded in a browser the first time it is opened. Right-click `Plum.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Plum.app`), then launch normally.
 

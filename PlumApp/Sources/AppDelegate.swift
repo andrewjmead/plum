@@ -8,6 +8,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let preferences = AppPreferences()
     private let repository = NoteRepository()
     private let hotKeyManager = GlobalHotKeyManager()
+    private let updates = UpdateController()
 
     private var windowController: PlumWindowController?
     private var menuBarController: MenuBarController?
@@ -23,6 +24,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let wc = PlumWindowController(
             repository: repository,
             preferences: preferences,
+            updates: updates,
             onOpenSettings: { [weak self] in
                 self?.openSettings()
             }
@@ -113,6 +115,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindowController = SettingsWindowController(
                 preferences: preferences,
                 repository: repository,
+                updates: updates,
                 onRecordingShortcutChanged: { [weak self] isRecording in
                     self?.hotKeyManager.setSuspended(isRecording)
                 }

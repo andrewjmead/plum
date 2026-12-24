@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 public struct SettingsView: View {
     @ObservedObject var preferences: AppPreferences
     @ObservedObject var repository: NoteRepository
+    @ObservedObject var updates: UpdateController
     @StateObject private var recorderCoordinator: ShortcutRecorderCoordinator
 
     @State private var feedbackMessage: String?
@@ -14,10 +15,12 @@ public struct SettingsView: View {
     public init(
         preferences: AppPreferences,
         repository: NoteRepository,
+        updates: UpdateController,
         onRecordingShortcutChanged: @escaping (Bool) -> Void
     ) {
         self.preferences = preferences
         self.repository = repository
+        self.updates = updates
         self._recorderCoordinator = StateObject(
             wrappedValue: ShortcutRecorderCoordinator(onRecordingStateChanged: onRecordingShortcutChanged)
         )
@@ -57,6 +60,29 @@ public struct SettingsView: View {
                     get: { preferences.launchAtLogin },
                     set: { preferences.launchAtLogin = $0 }
                 ))
+            }
+
+            Section("Updates") {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let build = updates.availableBuild {
+                            Text("Plum build \(build) is available")
+                            Text("This is build \(updates.installedBuild)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Plum build \(updates.installedBuild)")
+                            Text("Plum looks for a newer build each time its window opens")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button("Check for Updates…") {
+                        updates.checkForUpdates()
+                    }
+                    .disabled(!updates.canCheckForUpdates)
+                }
             }
 
             Section("Global Shortcuts") {
@@ -319,11 +345,13 @@ public final class SettingsWindowController: NSWindowController {
     public init(
         preferences: AppPreferences,
         repository: NoteRepository,
+        updates: UpdateController,
         onRecordingShortcutChanged: @escaping (Bool) -> Void
     ) {
         let contentView = SettingsView(
             preferences: preferences,
             repository: repository,
+            updates: updates,
             onRecordingShortcutChanged: onRecordingShortcutChanged
         )
         let hosting = NSHostingController(rootView: contentView)
