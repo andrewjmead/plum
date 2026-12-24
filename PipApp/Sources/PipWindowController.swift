@@ -492,7 +492,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             )
             textView.frame = NSRect(x: 0, y: 0, width: panel.frame.width, height: initialHeight)
             textView.minimumViewportHeight = initialHeight
-            textView.smartBulletsEnabled = preferences.smartBullets
+            textView.smartListsEnabled = preferences.smartLists
             textView.escapeHidesWindow = preferences.escapeHidesWindow
             textView.checksSpelling = preferences.checkSpelling
             textView.checksGrammar = preferences.checkGrammar
@@ -574,10 +574,10 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             }
             .store(in: &cancellables)
 
-        preferences.$smartBullets
+        preferences.$smartLists
             .removeDuplicates()
             .sink { [weak self] enabled in
-                self?.textViews.forEach { $0.smartBulletsEnabled = enabled }
+                self?.textViews.forEach { $0.smartListsEnabled = enabled }
             }
             .store(in: &cancellables)
 

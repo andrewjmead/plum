@@ -157,4 +157,22 @@ final class PipCoreTests: XCTestCase {
             XCTAssertFalse(p.name.isEmpty)
         }
     }
+
+    func testListItemPrefixReadsMarkersAndGivesTheNextItem() {
+        let bullet = ListItemPrefix(line: "• milk")
+        XCTAssertEqual(bullet, ListItemPrefix(indent: "", marker: .bullet))
+        XCTAssertEqual(bullet?.next.text, "• ")
+
+        // The next number can be a digit longer, and the indent carries over.
+        let nine = ListItemPrefix(line: "\t 9. nine")
+        XCTAssertEqual(nine, ListItemPrefix(indent: "\t ", marker: .number(9)))
+        XCTAssertEqual(nine?.next.text, "\t 10. ")
+
+        // An item with no text yet is still an item.
+        XCTAssertEqual(ListItemPrefix(line: "1. ")?.marker, .number(1))
+
+        for line in ["1 apple", "1.5 litres", "1.", "2) two", "01. one", "1234567. big", "a1. x", "- dash", "It was 1. Then"] {
+            XCTAssertNil(ListItemPrefix(line: line), line)
+        }
+    }
 }

@@ -413,7 +413,8 @@ public final class AppPreferences: ObservableObject {
         static let appearanceMode = "pip.appearanceMode"
         static let fontChoice = "pip.fontChoice"
         static let fontSize = "pip.fontSize"
-        static let smartBullets = "pip.smartBullets"
+        /// Stored under its first name, from when bullets were the only smart list.
+        static let smartLists = "pip.smartBullets"
         static let showScrollFade = "pip.showScrollFade"
         static let virtualSpace = "pip.virtualSpace"
         /// The on/off switch this setting used to be; read once to carry the choice over.
@@ -458,8 +459,8 @@ public final class AppPreferences: ObservableObject {
         didSet { defaults.set(fontSize, forKey: Keys.fontSize) }
     }
 
-    @Published public var smartBullets: Bool {
-        didSet { defaults.set(smartBullets, forKey: Keys.smartBullets) }
+    @Published public var smartLists: Bool {
+        didSet { defaults.set(smartLists, forKey: Keys.smartLists) }
     }
 
     @Published public var showScrollFade: Bool {
@@ -585,10 +586,10 @@ public final class AppPreferences: ObservableObject {
         let storedSize = defaults.double(forKey: Keys.fontSize)
         self.fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : 14.5
 
-        if defaults.object(forKey: Keys.smartBullets) != nil {
-            self.smartBullets = defaults.bool(forKey: Keys.smartBullets)
+        if defaults.object(forKey: Keys.smartLists) != nil {
+            self.smartLists = defaults.bool(forKey: Keys.smartLists)
         } else {
-            self.smartBullets = true
+            self.smartLists = true
         }
 
         if defaults.object(forKey: Keys.showScrollFade) != nil {

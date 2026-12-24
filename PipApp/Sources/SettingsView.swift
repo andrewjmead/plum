@@ -146,7 +146,7 @@ public struct SettingsView: View {
                     }
                 }
 
-                Toggle("Smart Bullet Lists (- or * converts to •)", isOn: $preferences.smartBullets)
+                Toggle("Smart Lists (- or * converts to •, 1. starts a numbered list)", isOn: $preferences.smartLists)
 
                 Toggle("Check Spelling While Typing", isOn: $preferences.checkSpelling)
 

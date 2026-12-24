@@ -25,7 +25,8 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
     public private(set) var themeColors: NoteThemeColors
     public private(set) var fontChoice: FontChoice
     public private(set) var editorFontSize: CGFloat
-    public var smartBulletsEnabled: Bool = true
+    /// Typing "- " or "* " starts a bullet list, and Return continues bullet and numbered lists.
+    public var smartListsEnabled: Bool = true
     public var escapeHidesWindow: Bool = true
 
     /// Underline misspelled words as you type.
@@ -728,10 +729,10 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         didChangeText()
     }
 
-    // MARK: - Smart Bullets & Return Reset
+    // MARK: - Smart Lists & Return Reset
 
     public override func insertText(_ insertString: Any, replacementRange: NSRange) {
-        if smartBulletsEnabled, let str = insertString as? String, str == " ", let storage = textStorage {
+        if smartListsEnabled, let str = insertString as? String, str == " ", let storage = textStorage {
             let sel = selectedRange()
             if sel.length == 0 {
                 let nsText = storage.string as NSString
@@ -764,42 +765,7 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
     }
 
     public override func insertNewline(_ sender: Any?) {
-        if smartBulletsEnabled, let storage = textStorage {
-            let sel = selectedRange()
-            if sel.length == 0 {
-                let nsText = storage.string as NSString
-                let lineRange = nsText.lineRange(for: NSRange(location: sel.location, length: 0))
-                let lineText = nsText.substring(with: lineRange).trimmingCharacters(in: .newlines)
-                let indent = String(lineText.prefix(while: { $0 == " " || $0 == "\t" }))
-                let afterIndent = String(lineText.dropFirst(indent.count))
-
-                if afterIndent.hasPrefix("• ") {
-                    let body = afterIndent.dropFirst(2).trimmingCharacters(in: .whitespaces)
-                    if body.isEmpty {
-                        // Empty bullet line — exit the list cleanly.
-                        let deleteLen = min(lineRange.length, sel.location - lineRange.location)
-                        let clearRange = NSRange(location: lineRange.location, length: deleteLen)
-                        if shouldChangeText(in: clearRange, replacementString: "") {
-                            storage.replaceCharacters(in: clearRange, with: "")
-                            setSelectedRange(NSRange(location: clearRange.location, length: 0))
-                            didChangeText()
-                        }
-                        return
-                    } else {
-                        super.insertNewline(sender)
-                        let nextBullet = indent + "• "
-                        typingAttributes = RichTextBridge.attributes(
-                            for: [],
-                            colors: themeColors,
-                            fontChoice: fontChoice,
-                            fontSize: editorFontSize
-                        )
-                        super.insertText(nextBullet, replacementRange: NSRange(location: NSNotFound, length: 0))
-                        return
-                    }
-                }
-            }
-        }
+        if smartListsEnabled, insertNewlineInListItem(sender) { return }
 
         // A heading does not carry over to a new line: after Return at the end of a heading,
         // typing continues as body text. Return in the middle or at the start of a heading
@@ -814,6 +780,81 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
                 fontSize: editorFontSize
             )
         }
+    }
+
+    /// Return in a list item, a line that starts with "• " or a number such as "1. ": starts the
+    /// next item, or ends the list when the item has no text. Returns false, having done nothing,
+    /// when the caret is not in the text of a list item.
+    private func insertNewlineInListItem(_ sender: Any?) -> Bool {
+        guard let storage = textStorage else { return false }
+        let sel = selectedRange()
+        guard sel.length == 0 else { return false }
+
+        let nsText = storage.string as NSString
+        let lineRange = nsText.lineRange(for: NSRange(location: sel.location, length: 0))
+        let lineText = nsText.substring(with: lineRange).trimmingCharacters(in: .newlines)
+        guard let prefix = ListItemPrefix(line: lineText) else { return false }
+
+        // With the caret before or inside the marker, Return is an ordinary line break.
+        let prefixLength = prefix.text.utf16.count
+        guard sel.location - lineRange.location >= prefixLength else { return false }
+
+        let body = (lineText as NSString).substring(from: prefixLength).trimmingCharacters(in: .whitespaces)
+        if body.isEmpty {
+            // An empty item ends the list: remove its marker and stay on the line.
+            let clearRange = NSRange(location: lineRange.location, length: sel.location - lineRange.location)
+            if shouldChangeText(in: clearRange, replacementString: "") {
+                storage.replaceCharacters(in: clearRange, with: "")
+                setSelectedRange(NSRange(location: clearRange.location, length: 0))
+                didChangeText()
+            }
+            return true
+        }
+
+        let next = prefix.next
+        super.insertNewline(sender)
+        typingAttributes = RichTextBridge.attributes(
+            for: [],
+            colors: themeColors,
+            fontChoice: fontChoice,
+            fontSize: editorFontSize
+        )
+        super.insertText(next.text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        if case .number(let number) = next.marker {
+            renumberListItems(belowLineAt: selectedRange().location, indent: next.indent, startingAt: number)
+        }
+        return true
+    }
+
+    /// After an item numbered `number` is inserted, the items below it that carried on from that
+    /// number each move up by one, so the list does not repeat a number. Items that were not in
+    /// sequence are left as written.
+    private func renumberListItems(belowLineAt location: Int, indent: String, startingAt number: Int) {
+        guard let storage = textStorage else { return }
+        let nsText = storage.string as NSString
+        var ranges: [NSRange] = []
+        var replacements: [String] = []
+        var expected = number
+        var lineStart = NSMaxRange(nsText.lineRange(for: NSRange(location: location, length: 0)))
+
+        while lineStart < nsText.length {
+            let lineRange = nsText.lineRange(for: NSRange(location: lineStart, length: 0))
+            let item = ListItemPrefix(line: nsText.substring(with: lineRange))
+            guard let item, item.indent == indent, item.marker == .number(expected) else { break }
+            ranges.append(NSRange(location: lineRange.location + indent.utf16.count, length: "\(expected)".utf16.count))
+            replacements.append("\(expected + 1)")
+            expected += 1
+            lineStart = NSMaxRange(lineRange)
+        }
+
+        guard !ranges.isEmpty,
+              shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: replacements)
+        else { return }
+        // Last item first, so the ranges above an edit still point at their digits.
+        for (range, replacement) in zip(ranges, replacements).reversed() {
+            storage.replaceCharacters(in: range, with: replacement)
+        }
+        didChangeText()
     }
 
     // MARK: - Keyboard Shortcuts
