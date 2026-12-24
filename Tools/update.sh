@@ -24,7 +24,10 @@ if ! [[ "$latest" =~ ^[0-9]+$ ]]; then
     exit 1
 fi
 
-installed=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app/Contents/Info.plist" 2>/dev/null || true)
+installed=""
+if [[ -f "$app/Contents/Info.plist" ]]; then
+    installed=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app/Contents/Info.plist" 2>/dev/null || true)
+fi
 if [[ "$installed" == "$latest" && "$force" == false ]]; then
     echo "Plum is up to date (build $latest)."
     exit 0
@@ -58,7 +61,9 @@ if ! mv "$work/new/Plum.app" "$app"; then
 fi
 
 open "$app"
-if [[ -n "$installed" ]]; then
+if [[ "$installed" == "$latest" ]]; then
+    echo "Reinstalled Plum build $latest."
+elif [[ -n "$installed" ]]; then
     echo "Updated Plum from build $installed to build $latest."
 else
     echo "Installed Plum build $latest."
