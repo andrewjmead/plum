@@ -152,7 +152,6 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/
           RELEASES_URL: https://github.com/${{ github.repository }}/releases
         run: |
@@ -162,8 +161,15 @@ jobs:
           fi
           mkdir -p dist/appcast
           cp dist/Plum-macOS.zip dist/appcast/
+          # The release notes are this commit's message without its trailers, the
+          # "Co-authored-by:" and similar lines at its end. They are shown in Sparkle's update
+          # window and on the GitHub release.
+          message="$(git log -1 --format=%B)"
+          trailers="$(git log -1 --format='%(trailers)')"
+          notes="$(printf '%s' "${message%"$trailers"}")"
+          printf '%s\n' "$notes" > dist/release-notes.txt
           # generate_appcast uses a text file named after the archive as its release notes.
-          printf '%s\n' "${COMMIT_MESSAGE:-Built from $GITHUB_SHA.}" > dist/appcast/Plum-macOS.txt
+          cp dist/release-notes.txt dist/appcast/Plum-macOS.txt
           echo "$SPARKLE_PRIVATE_KEY" | build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
             --ed-key-file - \
             --download-url-prefix "$DOWNLOAD_URL" \
@@ -173,12 +179,14 @@ jobs:
             dist/appcast
           cat dist/appcast.xml
 
-      - name: Upload appcast.xml artifact
+      - name: Upload appcast.xml and release notes artifact
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: Plum-appcast
-          path: dist/appcast.xml
+          path: |
+            dist/appcast.xml
+            dist/release-notes.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -228,7 +236,7 @@ jobs:
           name: Plum-macOS-zip
           path: dist
 
-      - name: Download appcast.xml
+      - name: Download appcast.xml and release notes
         uses: actions/download-artifact@v4
         with:
           name: Plum-appcast
@@ -239,9 +247,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: build-${{ github.run_number }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          notes="${COMMIT_MESSAGE:-Built from $GITHUB_SHA.}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             # A re-run of this workflow run: replace the files on the release it already made.
             gh release upload "$TAG" dist/Plum.dmg dist/Plum-macOS.zip dist/appcast.xml --clobber
@@ -249,6 +255,6 @@ jobs:
             gh release create "$TAG" dist/Plum.dmg dist/Plum-macOS.zip dist/appcast.xml \
               --target "$GITHUB_SHA" \
               --title "Plum build ${{ github.run_number }}" \
-              --notes "$notes" \
+              --notes-file dist/release-notes.txt \
               --latest
           fi
