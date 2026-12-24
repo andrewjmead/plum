@@ -84,11 +84,11 @@ public enum CloudKitEntitlementChecker {
 }
 
 /// Native Apple CKSyncEngine wrapper shared across macOS 14+ and iOS 17+.
-/// Syncs the 7 fixed notes (`pip-note-0` ... `pip-note-6`) inside a private `PipNotesZone`.
+/// Syncs the 7 fixed notes (`plum-note-0` ... `plum-note-6`) inside a private `PlumNotesZone`.
 public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngineDelegate, @unchecked Sendable {
-    public static let defaultContainerIdentifier = "iCloud.com.pipnotes.app"
-    public static let zoneID = CKRecordZone.ID(zoneName: "PipNotesZone", ownerName: CKCurrentUserDefaultName)
-    public static let recordType = "PipNote"
+    public static let defaultContainerIdentifier = "iCloud.com.grabplum.app"
+    public static let zoneID = CKRecordZone.ID(zoneName: "PlumNotesZone", ownerName: CKCurrentUserDefaultName)
+    public static let recordType = "PlumNote"
 
     private let store: LocalNoteStore
     private let noteProvider: @Sendable (Int) async -> NoteRecord?

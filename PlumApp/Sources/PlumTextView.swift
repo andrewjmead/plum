@@ -1,25 +1,25 @@
 import AppKit
 import Foundation
-import PipCore
+import PlumCore
 
 @MainActor
-public protocol PipTextViewCommandDelegate: AnyObject {
-    func pipTextViewDidChangeContent(_ textView: PipTextView, slotIndex: Int)
-    func pipTextView(_ textView: PipTextView, didRequestSelectSlot index: Int)
-    func pipTextViewDidRequestSelectNextSlot(_ textView: PipTextView)
-    func pipTextViewDidRequestSelectPreviousSlot(_ textView: PipTextView)
-    func pipTextViewDidRequestSelectFirstEmptySlot(_ textView: PipTextView)
-    func pipTextViewDidRequestToggleFloating(_ textView: PipTextView)
-    func pipTextViewDidRequestOpenSettings(_ textView: PipTextView)
-    func pipTextViewDidRequestHideWindow(_ textView: PipTextView)
+public protocol PlumTextViewCommandDelegate: AnyObject {
+    func plumTextViewDidChangeContent(_ textView: PlumTextView, slotIndex: Int)
+    func plumTextView(_ textView: PlumTextView, didRequestSelectSlot index: Int)
+    func plumTextViewDidRequestSelectNextSlot(_ textView: PlumTextView)
+    func plumTextViewDidRequestSelectPreviousSlot(_ textView: PlumTextView)
+    func plumTextViewDidRequestSelectFirstEmptySlot(_ textView: PlumTextView)
+    func plumTextViewDidRequestToggleFloating(_ textView: PlumTextView)
+    func plumTextViewDidRequestOpenSettings(_ textView: PlumTextView)
+    func plumTextViewDidRequestHideWindow(_ textView: PlumTextView)
 }
 
-/// Fast, native AppKit rich-text editor tuned for Pip's 7 colored notes.
+/// Fast, native AppKit rich-text editor tuned for Plum's 7 colored notes.
 /// Keeps all formatting semantic so bold/headings always tint in the active note's palette
 /// and adapt instantaneously to Light/Dark mode and font size changes.
-public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStorageDelegate {
+public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStorageDelegate {
     public let slotIndex: Int
-    public weak var commandDelegate: PipTextViewCommandDelegate?
+    public weak var commandDelegate: PlumTextViewCommandDelegate?
     public var shortcutResolver: ((NSEvent) -> EditorShortcutAction?)?
 
     public private(set) var themeColors: NoteThemeColors
@@ -401,7 +401,7 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         updateDocumentHeight()
         guard !isProgrammaticUpdate else { return }
         ensureCaretInUnfadedZone()
-        commandDelegate?.pipTextViewDidChangeContent(self, slotIndex: slotIndex)
+        commandDelegate?.plumTextViewDidChangeContent(self, slotIndex: slotIndex)
     }
 
     // MARK: - Formatting Actions
@@ -866,7 +866,7 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
             super.cancelOperation(sender)
             return
         }
-        commandDelegate?.pipTextViewDidRequestHideWindow(self)
+        commandDelegate?.plumTextViewDidRequestHideWindow(self)
     }
 
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -874,9 +874,9 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         if let action = shortcutResolver?(event) {
             switch action {
             case .previousNote:
-                commandDelegate?.pipTextViewDidRequestSelectPreviousSlot(self)
+                commandDelegate?.plumTextViewDidRequestSelectPreviousSlot(self)
             case .nextNote:
-                commandDelegate?.pipTextViewDidRequestSelectNextSlot(self)
+                commandDelegate?.plumTextViewDidRequestSelectNextSlot(self)
             case .bold:
                 toggleStyleFlag(.bold)
             case .italic:
@@ -894,14 +894,14 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
             case .pastePlainText:
                 pasteAsPlainText(nil)
             case .firstEmptyNote:
-                commandDelegate?.pipTextViewDidRequestSelectFirstEmptySlot(self)
+                commandDelegate?.plumTextViewDidRequestSelectFirstEmptySlot(self)
             case .copyNote:
                 copyNote()
             case .clearNote:
                 clearNote()
             default:
                 if let idx = action.noteSlotIndex {
-                    commandDelegate?.pipTextView(self, didRequestSelectSlot: idx)
+                    commandDelegate?.plumTextView(self, didRequestSelectSlot: idx)
                 }
             }
             return true
@@ -913,15 +913,15 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         // 2. Built-in convenience navigation & window controls
         if event.keyCode == 48 && flags.contains(.control) {
             if flags.contains(.shift) {
-                commandDelegate?.pipTextViewDidRequestSelectPreviousSlot(self)
+                commandDelegate?.plumTextViewDidRequestSelectPreviousSlot(self)
             } else {
-                commandDelegate?.pipTextViewDidRequestSelectNextSlot(self)
+                commandDelegate?.plumTextViewDidRequestSelectNextSlot(self)
             }
             return true
         }
 
         if flags == [.command, .shift], key == "f" {
-            commandDelegate?.pipTextViewDidRequestToggleFloating(self)
+            commandDelegate?.plumTextViewDidRequestToggleFloating(self)
             return true
         }
 
@@ -933,10 +933,10 @@ public final class PipTextView: NSTextView, NSLayoutManagerDelegate, NSTextStora
         if flags == .command {
             switch key {
             case ",":
-                commandDelegate?.pipTextViewDidRequestOpenSettings(self)
+                commandDelegate?.plumTextViewDidRequestOpenSettings(self)
                 return true
             case "w":
-                commandDelegate?.pipTextViewDidRequestHideWindow(self)
+                commandDelegate?.plumTextViewDidRequestHideWindow(self)
                 return true
             default:
                 break

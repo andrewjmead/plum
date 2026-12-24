@@ -1,18 +1,18 @@
 import Foundation
 import XCTest
-@testable import PipCore
+@testable import PlumCore
 
-final class PipCoreTests: XCTestCase {
+final class PlumCoreTests: XCTestCase {
     func testDefaultCollectionHasSevenDeterministicSlots() {
         let notes = NoteRecord.defaultCollection()
         XCTAssertEqual(notes.count, 7)
         for idx in 0..<7 {
             XCTAssertEqual(notes[idx].index, idx)
-            XCTAssertEqual(notes[idx].id, "pip-note-\(idx)")
+            XCTAssertEqual(notes[idx].id, "plum-note-\(idx)")
             XCTAssertEqual(NoteRecord.index(fromRecordID: notes[idx].id), idx)
             XCTAssertTrue(notes[idx].isEmpty)
         }
-        XCTAssertNil(NoteRecord.index(fromRecordID: "pip-note-7"))
+        XCTAssertNil(NoteRecord.index(fromRecordID: "plum-note-7"))
         XCTAssertNil(NoteRecord.index(fromRecordID: "invalid"))
     }
 
@@ -106,6 +106,41 @@ final class PipCoreTests: XCTestCase {
         try FileManager.default.removeItem(at: tempDir.appendingPathComponent("notes.json"))
         let recovered = await LocalNoteStore(baseDirectory: tempDir).loadNotes()
         XCTAssertEqual(recovered[0].document.plainText, "second edit")
+    }
+
+    func testNotesSavedByPipAreAdoptedOnceAndLeftInPlace() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pipDirectory = root.appendingPathComponent("Pip", isDirectory: true)
+        let plumDirectory = root.appendingPathComponent("Plum", isDirectory: true)
+        try FileManager.default.createDirectory(at: pipDirectory, withIntermediateDirectories: true)
+
+        // A file as Pip wrote it: every note carries a "pip-note-N" id.
+        let pipFile = """
+        {"exportedAt":"2026-12-23T12:00:00Z","schemaVersion":1,"notes":[
+          {"id":"pip-note-2","index":2,"version":4,"updatedAt":"2026-12-23T12:00:00Z","modifiedByDeviceID":"mac",
+           "document":{"plainText":"Groceries","spans":[{"location":0,"length":9,"styles":1}]}}
+        ]}
+        """
+        let pipNotesURL = pipDirectory.appendingPathComponent("notes.json")
+        try Data(pipFile.utf8).write(to: pipNotesURL)
+
+        LocalNoteStore.adoptNotes(from: pipDirectory, into: plumDirectory)
+        let store = LocalNoteStore(baseDirectory: plumDirectory)
+        let adopted = await store.loadNotes()
+        XCTAssertEqual(adopted[2].document.plainText, "Groceries")
+        XCTAssertEqual(adopted[2].document.spans, [FormatSpan(location: 0, length: 9, styles: [.bold])])
+        XCTAssertEqual(adopted[2].version, 4)
+        XCTAssertEqual(adopted[2].id, "plum-note-2")
+        XCTAssertEqual(try Data(contentsOf: pipNotesURL), Data(pipFile.utf8), "Pip's own file is untouched")
+
+        // Once Plum has notes of its own, a later launch must not bring Pip's back over them.
+        var edited = adopted
+        edited[2].document = RichTextDocument(plainText: "Edited in Plum")
+        try await store.saveNotes(edited)
+        LocalNoteStore.adoptNotes(from: pipDirectory, into: plumDirectory)
+        let reloaded = await LocalNoteStore(baseDirectory: plumDirectory).loadNotes()
+        XCTAssertEqual(reloaded[2].document.plainText, "Edited in Plum")
     }
 
     func testDocumentIsEmptyWhenItHoldsOnlyWhitespace() {

@@ -1,5 +1,5 @@
 import AppKit
-import PipCore
+import PlumCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -29,7 +29,7 @@ public struct SettingsView: View {
                 Toggle(isOn: $preferences.isFloating) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Float Window")
-                        Text("Keep Pip above other windows")
+                        Text("Keep Plum above other windows")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -37,14 +37,14 @@ public struct SettingsView: View {
 
                 Toggle(isOn: $preferences.escapeHidesWindow) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Esc Hides Pip")
+                        Text("Esc Hides Plum")
                         Text("Press Esc while editing to hide the note window")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Toggle("Launch Pip at Login", isOn: Binding(
+                Toggle("Launch Plum at Login", isOn: Binding(
                     get: { preferences.launchAtLogin },
                     set: { preferences.launchAtLogin = $0 }
                 ))
@@ -54,7 +54,7 @@ public struct SettingsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Bring to Front / Send to Back")
-                        Text("Toggle Pip from any app or Space")
+                        Text("Toggle Plum from any app or Space")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -69,7 +69,7 @@ public struct SettingsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Toggle Float Window")
-                        Text("Pin or unpin Pip above other windows")
+                        Text("Pin or unpin Plum above other windows")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -260,7 +260,7 @@ public struct SettingsView: View {
 
     private func exportMarkdown() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Pip-Notes.md"
+        panel.nameFieldStringValue = "Plum-Notes.md"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let markdown = repository.exportMarkdown()
@@ -274,7 +274,7 @@ public struct SettingsView: View {
 
     private func exportJSON() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Pip-Backup.json"
+        panel.nameFieldStringValue = "Plum-Backup.json"
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
@@ -319,7 +319,7 @@ public final class SettingsWindowController: NSWindowController {
         )
         let hosting = NSHostingController(rootView: contentView)
         let window = NSWindow(contentViewController: hosting)
-        window.title = "Pip Settings"
+        window.title = "Plum Settings"
         window.styleMask = [.titled, .closable, .resizable]
         window.minSize = NSSize(width: 480, height: 500)
         window.isReleasedWhenClosed = false

@@ -1,12 +1,12 @@
 import AppKit
 import Combine
 import Foundation
-import PipCore
+import PlumCore
 import SwiftUI
 
 /// Observable bridge feeding live note/theme state into the SwiftUI Liquid Glass bottom bar.
 @MainActor
-public final class PipBottomBarModel: ObservableObject {
+public final class PlumBottomBarModel: ObservableObject {
     @Published public var activeIndex: Int = 0
     @Published public var notes: [NoteRecord] = NoteRecord.defaultCollection()
     @Published public var colors: NoteThemeColors = NotePalette.palette(for: 0).light
@@ -23,8 +23,8 @@ public final class PipBottomBarModel: ObservableObject {
 ///   at rest and while scrubbing across notes, smoothly gliding and snapping to the released slot
 /// - Strict dot semantics: filled circle ONLY for notes with content; hollow ring for empty notes (even when active)
 /// - Aligned 40x40 bottom-right full-circle clickable Liquid Glass "..." button opening a native macOS `NSMenu`
-public struct PipLiquidGlassBottomBar: View {
-    @ObservedObject var model: PipBottomBarModel
+public struct PlumLiquidGlassBottomBar: View {
+    @ObservedObject var model: PlumBottomBarModel
 
     private let segmentWidth: CGFloat = 34
     private let segmentHeight: CGFloat = 32
@@ -51,7 +51,7 @@ public struct PipLiquidGlassBottomBar: View {
         GeometryReader { proxy in
             // The dock sits in the middle of the window until the "..." button would close
             // in on it, then moves left to keep its distance.
-            let dockOffset = PipBottomBarMetrics.dockOffset(inWindowOfWidth: proxy.size.width)
+            let dockOffset = PlumBottomBarMetrics.dockOffset(inWindowOfWidth: proxy.size.width)
             ZStack(alignment: .bottom) {
                 if #available(macOS 26.0, *) {
                     modernLiquidGlassLayout(dockOffset: dockOffset)
@@ -59,8 +59,8 @@ public struct PipLiquidGlassBottomBar: View {
                     legacyMaterialLayout(dockOffset: dockOffset)
                 }
             }
-            .padding(.bottom, PipBottomBarMetrics.edgeInset)
-            .padding(.horizontal, PipBottomBarMetrics.edgeInset)
+            .padding(.bottom, PlumBottomBarMetrics.edgeInset)
+            .padding(.horizontal, PlumBottomBarMetrics.edgeInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .preferredColorScheme(model.appearanceMode.colorScheme)
@@ -295,7 +295,7 @@ public struct PipLiquidGlassBottomBar: View {
 }
 
 /// Where the bottom bar's two pieces sit, for the AppKit code around the SwiftUI view.
-public enum PipBottomBarMetrics {
+public enum PlumBottomBarMetrics {
     /// Seven 34pt segments and 4pt of padding at either end.
     public static let dockWidth: CGFloat = 246
     /// Also the diameter of the "..." button.
@@ -324,20 +324,20 @@ public enum PipBottomBarMetrics {
 
 /// Transparent NSHostingView wrapper that lets clicks outside the dock and "..." circle
 /// pass straight through to the underlying text editor (and never drags the window).
-public final class PipBottomBarHostingView: NSHostingView<PipLiquidGlassBottomBar> {
+public final class PlumBottomBarHostingView: NSHostingView<PlumLiquidGlassBottomBar> {
     public override var mouseDownCanMoveWindow: Bool { false }
 
     public override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
 
-        let dockWidth = PipBottomBarMetrics.dockWidth
-        let dockHeight = PipBottomBarMetrics.dockHeight
-        let bottomInset = PipBottomBarMetrics.edgeInset
-        let trailingInset = PipBottomBarMetrics.edgeInset
+        let dockWidth = PlumBottomBarMetrics.dockWidth
+        let dockHeight = PlumBottomBarMetrics.dockHeight
+        let bottomInset = PlumBottomBarMetrics.edgeInset
+        let trailingInset = PlumBottomBarMetrics.edgeInset
 
         let dockRect = NSRect(
-            x: (bounds.width - dockWidth) / 2.0 + PipBottomBarMetrics.dockOffset(inWindowOfWidth: bounds.width) - 4,
+            x: (bounds.width - dockWidth) / 2.0 + PlumBottomBarMetrics.dockOffset(inWindowOfWidth: bounds.width) - 4,
             y: bottomInset - 4,
             width: dockWidth + 8,
             height: dockHeight + 8

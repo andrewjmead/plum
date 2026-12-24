@@ -2,26 +2,26 @@
 import PackageDescription
 
 let package = Package(
-    name: "PipCore",
+    name: "PlumCore",
     platforms: [
         .macOS(.v14),
         .iOS(.v17)
     ],
     products: [
         .library(
-            name: "PipCore",
-            targets: ["PipCore"]
+            name: "PlumCore",
+            targets: ["PlumCore"]
         )
     ],
     targets: [
         .target(
-            name: "PipCore",
-            path: "Sources/PipCore"
+            name: "PlumCore",
+            path: "Sources/PlumCore"
         ),
         .testTarget(
-            name: "PipCoreTests",
-            dependencies: ["PipCore"],
-            path: "Tests/PipCoreTests"
+            name: "PlumCoreTests",
+            dependencies: ["PlumCore"],
+            path: "Tests/PlumCoreTests"
         )
     ]
 )

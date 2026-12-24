@@ -1,9 +1,9 @@
 import AppKit
 import Foundation
-import PipCore
+import PlumCore
 import SwiftUI
 
-extension PipColor {
+extension PlumColor {
     public var nsColor: NSColor {
         NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
     }
@@ -14,8 +14,8 @@ extension PipColor {
 }
 
 extension NSAttributedString.Key {
-    /// Custom semantic attribute marking Pip inline styles directly on the live NSTextStorage.
-    public static let pipStyleFlags = NSAttributedString.Key("com.pipnotes.styleFlags")
+    /// Custom semantic attribute marking Plum inline styles directly on the live NSTextStorage.
+    public static let plumStyleFlags = NSAttributedString.Key("com.grabplum.styleFlags")
 }
 
 /// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
@@ -78,7 +78,7 @@ public enum RichTextBridge {
         }
 
         if !styles.isEmpty {
-            attrs[.pipStyleFlags] = styles.rawValue
+            attrs[.plumStyleFlags] = styles.rawValue
         }
 
         if styles.contains(.underline) || (link != nil && !(link?.isEmpty ?? true)) {
@@ -220,7 +220,7 @@ public enum RichTextBridge {
     }
 
     public static func extractStyles(from attrs: [NSAttributedString.Key: Any]) -> TextStyleFlags {
-        if let raw = attrs[.pipStyleFlags] as? UInt16 {
+        if let raw = attrs[.plumStyleFlags] as? UInt16 {
             return TextStyleFlags(rawValue: raw)
         }
 

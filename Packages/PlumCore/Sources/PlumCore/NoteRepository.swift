@@ -195,7 +195,7 @@ public final class NoteRepository: ObservableObject {
     }
 
     public nonisolated static func resolveDeviceID() -> String {
-        let key = "pip.deviceID"
+        let key = "plum.deviceID"
         if let existing = UserDefaults.standard.string(forKey: key), !existing.isEmpty {
             return existing
         }

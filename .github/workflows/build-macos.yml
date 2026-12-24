@@ -20,8 +20,8 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Run PipCore unit tests
-        working-directory: Packages/PipCore
+      - name: Run PlumCore unit tests
+        working-directory: Packages/PlumCore
         run: swift test --enable-code-coverage
 
       - name: Install XcodeGen
@@ -30,11 +30,11 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build universal Release Pip.app
+      - name: Build universal Release Plum.app
         run: |
           xcodebuild \
-            -project Pip.xcodeproj \
-            -scheme Pip \
+            -project Plum.xcodeproj \
+            -scheme Plum \
             -configuration Release \
             -derivedDataPath build/DerivedData \
             ARCHS="arm64 x86_64" \
@@ -46,44 +46,44 @@ jobs:
 
       - name: Ad-hoc sign and verify bundle
         run: |
-          APP_PATH="build/DerivedData/Build/Products/Release/Pip.app"
+          APP_PATH="build/DerivedData/Build/Products/Release/Plum.app"
           test -d "$APP_PATH"
           codesign --force --deep --sign - "$APP_PATH"
           codesign --verify --verbose=2 "$APP_PATH"
-          file "$APP_PATH/Contents/MacOS/Pip"
+          file "$APP_PATH/Contents/MacOS/Plum"
 
       - name: Render 508x482 macOS preview snapshot
         run: |
           mkdir -p dist
-          build/DerivedData/Build/Products/Release/Pip.app/Contents/MacOS/Pip --render-preview dist/preview-508x482.png
+          build/DerivedData/Build/Products/Release/Plum.app/Contents/MacOS/Plum --render-preview dist/preview-508x482.png
           ls -lh dist/preview-508x482.png
 
-      - name: Package Pip-macOS.zip and Pip.dmg
+      - name: Package Plum-macOS.zip and Plum.dmg
         run: |
           mkdir -p dist/dmg-root
-          cp -R build/DerivedData/Build/Products/Release/Pip.app dist/dmg-root/Pip.app
+          cp -R build/DerivedData/Build/Products/Release/Plum.app dist/dmg-root/Plum.app
           ln -s /Applications dist/dmg-root/Applications
-          (cd build/DerivedData/Build/Products/Release && ditto -c -k --sequesterRsrc --keepParent Pip.app ../../../../dist/Pip-macOS.zip)
-          hdiutil create -volname "Pip" -srcfolder dist/dmg-root -ov -format UDZO dist/Pip.dmg
+          (cd build/DerivedData/Build/Products/Release && ditto -c -k --sequesterRsrc --keepParent Plum.app ../../../../dist/Plum-macOS.zip)
+          hdiutil create -volname "Plum" -srcfolder dist/dmg-root -ov -format UDZO dist/Plum.dmg
           ls -lh dist/
 
       - name: Upload 508x482 Preview PNG
         uses: actions/upload-artifact@v4
         with:
-          name: Pip-preview-508x482
+          name: Plum-preview-508x482
           path: dist/preview-508x482.png
           retention-days: 7
 
-      - name: Upload Pip.app ZIP artifact
+      - name: Upload Plum.app ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Pip-macOS-zip
-          path: dist/Pip-macOS.zip
+          name: Plum-macOS-zip
+          path: dist/Plum-macOS.zip
           retention-days: 30
 
-      - name: Upload Pip.dmg artifact
+      - name: Upload Plum.dmg artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Pip-macOS-dmg
-          path: dist/Pip.dmg
+          name: Plum-macOS-dmg
+          path: dist/Plum.dmg
           retention-days: 30

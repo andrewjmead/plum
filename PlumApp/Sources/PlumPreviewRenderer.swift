@@ -1,21 +1,21 @@
 import AppKit
 import Foundation
-import PipCore
+import PlumCore
 
 /// Offscreen AppKit preview renderer invoked only when launching with `--render-preview <path>`.
-/// Renders the real `PipWindowController` hierarchy at 468×442 inside a 508×482 (`@2x`) canvas
+/// Renders the real `PlumWindowController` hierarchy at 468×442 inside a 508×482 (`@2x`) canvas
 /// for region-by-region visual verification in macOS CI.
 @MainActor
-public enum PipPreviewRenderer {
+public enum PlumPreviewRenderer {
     public static func renderPreview(to outputPath: String) -> Int32 {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
 
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pip-preview-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("plum-preview-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let defaultsSuite = "com.pipnotes.preview.\(UUID().uuidString)"
+        let defaultsSuite = "com.grabplum.preview.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
         defer { UserDefaults.standard.removePersistentDomain(forName: defaultsSuite) }
 
@@ -35,7 +35,7 @@ public enum PipPreviewRenderer {
         repo.updateNote(at: 1, document: RichTextDocument(plainText: "Weekend errands"))
         repo.updateNote(at: 4, document: RichTextDocument(plainText: "Reading list"))
 
-        let controller = PipWindowController(
+        let controller = PlumWindowController(
             repository: repo,
             preferences: prefs,
             onOpenSettings: {}

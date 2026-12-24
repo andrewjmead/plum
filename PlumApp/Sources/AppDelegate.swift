@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 import Foundation
-import PipCore
+import PlumCore
 
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -9,7 +9,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let repository = NoteRepository()
     private let hotKeyManager = GlobalHotKeyManager()
 
-    private var windowController: PipWindowController?
+    private var windowController: PlumWindowController?
     private var menuBarController: MenuBarController?
     private var settingsWindowController: SettingsWindowController?
     private var cancellables: Set<AnyCancellable> = []
@@ -20,7 +20,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.appearance = preferences.appearanceMode.nsAppearance
         installMainMenu()
 
-        let wc = PipWindowController(
+        let wc = PlumWindowController(
             repository: repository,
             preferences: preferences,
             onOpenSettings: { [weak self] in
@@ -128,11 +128,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let mainMenu = NSMenu()
 
         let appMenuItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Pip")
+        let appMenu = NSMenu(title: "Plum")
         appMenu.addItem(withTitle: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Close Window", action: #selector(menuCloseWindow), keyEquivalent: "w")
-        appMenu.addItem(withTitle: "Quit Pip", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Plum", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
@@ -153,14 +153,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let formatMenuItem = NSMenuItem()
         let formatMenu = NSMenu(title: "Format")
-        formatMenu.addItem(makeMenuItem(title: "Bold", action: #selector(PipTextView.toggleBoldAction(_:)), shortcut: .bold, map: activeShortcuts))
-        formatMenu.addItem(makeMenuItem(title: "Italic", action: #selector(PipTextView.toggleItalicAction(_:)), shortcut: .italic, map: activeShortcuts))
-        formatMenu.addItem(makeMenuItem(title: "Underline", action: #selector(PipTextView.toggleUnderlineAction(_:)), shortcut: .underline, map: activeShortcuts))
-        formatMenu.addItem(makeMenuItem(title: "Strikethrough", action: #selector(PipTextView.toggleStrikethroughAction(_:)), shortcut: .strikethrough, map: activeShortcuts))
-        formatMenu.addItem(makeMenuItem(title: "Heading", action: #selector(PipTextView.toggleHeadingAction(_:)), shortcut: .heading, map: activeShortcuts))
-        formatMenu.addItem(makeMenuItem(title: "Inline Code", action: #selector(PipTextView.toggleCodeAction(_:)), shortcut: .inlineCode, map: activeShortcuts))
+        formatMenu.addItem(makeMenuItem(title: "Bold", action: #selector(PlumTextView.toggleBoldAction(_:)), shortcut: .bold, map: activeShortcuts))
+        formatMenu.addItem(makeMenuItem(title: "Italic", action: #selector(PlumTextView.toggleItalicAction(_:)), shortcut: .italic, map: activeShortcuts))
+        formatMenu.addItem(makeMenuItem(title: "Underline", action: #selector(PlumTextView.toggleUnderlineAction(_:)), shortcut: .underline, map: activeShortcuts))
+        formatMenu.addItem(makeMenuItem(title: "Strikethrough", action: #selector(PlumTextView.toggleStrikethroughAction(_:)), shortcut: .strikethrough, map: activeShortcuts))
+        formatMenu.addItem(makeMenuItem(title: "Heading", action: #selector(PlumTextView.toggleHeadingAction(_:)), shortcut: .heading, map: activeShortcuts))
+        formatMenu.addItem(makeMenuItem(title: "Inline Code", action: #selector(PlumTextView.toggleCodeAction(_:)), shortcut: .inlineCode, map: activeShortcuts))
         formatMenu.addItem(.separator())
-        formatMenu.addItem(makeMenuItem(title: "Add / Edit Link…", action: #selector(PipTextView.insertLinkAction(_:)), shortcut: .insertLink, map: activeShortcuts))
+        formatMenu.addItem(makeMenuItem(title: "Add / Edit Link…", action: #selector(PlumTextView.insertLinkAction(_:)), shortcut: .insertLink, map: activeShortcuts))
         formatMenuItem.submenu = formatMenu
         mainMenu.addItem(formatMenuItem)
 

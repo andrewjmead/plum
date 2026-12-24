@@ -1,9 +1,9 @@
-// Draws Pip's app icon and writes every size the asset catalog needs.
+// Draws Plum's app icon and writes every size the asset catalog needs.
 //
-//   swiftc Tools/AppIcon/main.swift Packages/PipCore/Sources/PipCore/NotePalette.swift -o /tmp/pip-appicon
-//   /tmp/pip-appicon PipApp/Resources/Assets.xcassets/AppIcon.appiconset
+//   swiftc Tools/AppIcon/main.swift Packages/PlumCore/Sources/PlumCore/NotePalette.swift -o /tmp/plum-appicon
+//   /tmp/plum-appicon PlumApp/Resources/Assets.xcassets/AppIcon.appiconset
 //
-// The icon is Pip's seven notes as a stack of paper on a cream tile: the Sage note on top with a
+// The icon is Plum's seven notes as a stack of paper on a cream tile: the Sage note on top with a
 // heading and three lines of text, and the other six fanned out behind it, running off the tile's
 // edges. Every note colour comes from NotePalette, so the icon follows the app's palette.
 
@@ -39,9 +39,9 @@ let bodyLineHeight: CGFloat = 22
 
 let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 
-extension PipColor {
-    func mixed(withWhite amount: Double) -> PipColor {
-        PipColor(
+extension PlumColor {
+    func mixed(withWhite amount: Double) -> PlumColor {
+        PlumColor(
             red: red + (1 - red) * amount,
             green: green + (1 - green) * amount,
             blue: blue + (1 - blue) * amount,
@@ -67,7 +67,7 @@ let inkColor = sage.dotSwatch
 let sageShadow = sage.light.glassShadowTint
 /// The tile is neutral cream, a colour only the icon uses, so all seven note colours read against it.
 let tileColors = [
-    PipColor(hex: 0xFBFAF6), PipColor(hex: 0xF1EFE8), PipColor(hex: 0xE6E3DA)
+    PlumColor(hex: 0xFBFAF6), PlumColor(hex: 0xF1EFE8), PlumColor(hex: 0xE6E3DA)
 ]
 
 // MARK: - Drawing helpers
@@ -148,7 +148,7 @@ func drawTile(in context: CGContext) {
     )
 }
 
-func drawFannedSheet(color: PipColor, degrees: CGFloat, in context: CGContext) {
+func drawFannedSheet(color: PlumColor, degrees: CGFloat, in context: CGContext) {
     let sheet = roundedRect(sheetFrame, radius: sheetCornerRadius)
     context.saveGState()
     context.translateBy(x: fanPivot.x, y: fanPivot.y)
@@ -263,7 +263,7 @@ func writePNG(_ image: CGImage, to url: URL) throws {
 }
 
 guard CommandLine.arguments.count == 2 else {
-    FileHandle.standardError.write(Data("usage: pip-appicon <path to AppIcon.appiconset>\n".utf8))
+    FileHandle.standardError.write(Data("usage: plum-appicon <path to AppIcon.appiconset>\n".utf8))
     exit(64)
 }
 let iconSet = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

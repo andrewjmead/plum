@@ -16,7 +16,8 @@ public actor LocalNoteStore {
         } else {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            dir = appSupport.appendingPathComponent("Pip", isDirectory: true)
+            dir = appSupport.appendingPathComponent("Plum", isDirectory: true)
+            Self.adoptNotes(from: appSupport.appendingPathComponent("Pip", isDirectory: true), into: dir)
         }
         self.baseDirectory = dir
         self.notesURL = dir.appendingPathComponent("notes.json", isDirectory: false)
@@ -31,6 +32,21 @@ public actor LocalNoteStore {
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         self.decoder = dec
+    }
+
+    /// Plum was first named Pip and kept its notes in a "Pip" folder. The first time Plum runs,
+    /// this copies those notes and their backup into Plum's folder. The Pip folder is left as it
+    /// is, and nothing is copied once Plum has notes of its own.
+    static func adoptNotes(from pipDirectory: URL, into directory: URL) {
+        let files = FileManager.default
+        let fileNames = ["notes.json", "notes.backup.json"]
+        let hasOwnNotes = fileNames.contains { files.fileExists(atPath: directory.appendingPathComponent($0).path) }
+        guard !hasOwnNotes, files.fileExists(atPath: pipDirectory.appendingPathComponent("notes.json").path) else { return }
+
+        try? files.createDirectory(at: directory, withIntermediateDirectories: true)
+        for name in fileNames {
+            try? files.copyItem(at: pipDirectory.appendingPathComponent(name), to: directory.appendingPathComponent(name))
+        }
     }
 
     private func ensureDirectoryExists() throws {

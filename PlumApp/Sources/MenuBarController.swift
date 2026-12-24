@@ -1,9 +1,9 @@
 import AppKit
 import Foundation
-import PipCore
+import PlumCore
 
 /// Manages the menu-bar-only NSStatusItem (no Dock icon).
-/// - Left-click (mouseDown): toggles Pip window immediately (bring to front / send to back)
+/// - Left-click (mouseDown): toggles Plum window immediately (bring to front / send to back)
 /// - Right-click / Control-click: shows quick actions menu with standard right-aligned macOS shortcuts
 @MainActor
 public final class MenuBarController: NSObject {
@@ -29,7 +29,7 @@ public final class MenuBarController: NSObject {
         guard let button = statusItem.button else { return }
         button.image = Self.makeMenuBarIcon()
         button.imagePosition = .imageOnly
-        button.toolTip = "Pip — Click to toggle, right-click for menu"
+        button.toolTip = "Plum — Click to toggle, right-click for menu"
         button.target = self
         button.action = #selector(handleStatusButtonClick(_:))
         // Fire left-click on mouseDown so macOS does not resign key-window focus before toggling.
@@ -60,7 +60,7 @@ public final class MenuBarController: NSObject {
 
         let toggleCombo = preferences.toggleWindowHotkey
         let toggleItem = NSMenuItem(
-            title: "Show / Hide Pip",
+            title: "Show / Hide Plum",
             action: #selector(menuToggleWindow),
             keyEquivalent: toggleCombo.menuKeyEquivalent
         )
@@ -108,7 +108,7 @@ public final class MenuBarController: NSObject {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let quitItem = NSMenuItem(title: "Quit Pip", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Plum", action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.keyEquivalentModifierMask = [.command]
         quitItem.target = self
         menu.addItem(quitItem)

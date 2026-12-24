@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import Combine
 import Foundation
-import PipCore
+import PlumCore
 import ServiceManagement
 import SwiftUI
 
@@ -408,26 +408,26 @@ public enum FontChoice: String, CaseIterable, Identifiable, Codable {
 @MainActor
 public final class AppPreferences: ObservableObject {
     private enum Keys {
-        static let selectedNoteIndex = "pip.selectedNoteIndex"
-        static let isFloating = "pip.isFloating"
-        static let appearanceMode = "pip.appearanceMode"
-        static let fontChoice = "pip.fontChoice"
-        static let fontSize = "pip.fontSize"
+        static let selectedNoteIndex = "plum.selectedNoteIndex"
+        static let isFloating = "plum.isFloating"
+        static let appearanceMode = "plum.appearanceMode"
+        static let fontChoice = "plum.fontChoice"
+        static let fontSize = "plum.fontSize"
         /// Stored under its first name, from when bullets were the only smart list.
-        static let smartLists = "pip.smartBullets"
-        static let showScrollFade = "pip.showScrollFade"
-        static let virtualSpace = "pip.virtualSpace"
+        static let smartLists = "plum.smartBullets"
+        static let showScrollFade = "plum.showScrollFade"
+        static let virtualSpace = "plum.virtualSpace"
         /// The on/off switch this setting used to be; read once to carry the choice over.
-        static let virtualSpaceEnabled = "pip.virtualSpaceEnabled"
-        static let crossfadeNotes = "pip.crossfadeNotes"
-        static let swipeBetweenNotes = "pip.swipeBetweenNotes"
-        static let escapeHidesWindow = "pip.escapeHidesWindow"
-        static let checkSpelling = "pip.checkSpelling"
-        static let checkGrammar = "pip.checkGrammar"
-        static let toggleWindowHotkey = "pip.hotkey.toggleWindow"
-        static let toggleFloatingHotkey = "pip.hotkey.toggleFloating"
-        static let editorShortcuts = "pip.hotkey.editorShortcuts"
-        static let windowFrame = "pip.windowFrame"
+        static let virtualSpaceEnabled = "plum.virtualSpaceEnabled"
+        static let crossfadeNotes = "plum.crossfadeNotes"
+        static let swipeBetweenNotes = "plum.swipeBetweenNotes"
+        static let escapeHidesWindow = "plum.escapeHidesWindow"
+        static let checkSpelling = "plum.checkSpelling"
+        static let checkGrammar = "plum.checkGrammar"
+        static let toggleWindowHotkey = "plum.hotkey.toggleWindow"
+        static let toggleFloatingHotkey = "plum.hotkey.toggleFloating"
+        static let editorShortcuts = "plum.hotkey.editorShortcuts"
+        static let windowFrame = "plum.windowFrame"
     }
 
     private let defaults: UserDefaults

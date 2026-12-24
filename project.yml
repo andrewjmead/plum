@@ -1,14 +1,14 @@
-name: Pip
+name: Plum
 options:
-  bundleIdPrefix: com.pipnotes
+  bundleIdPrefix: com.grabplum
   deploymentTarget:
     macOS: "14.0"
   xcodeVersion: "15.0"
   generateEmptyDirectories: false
 
 packages:
-  PipCore:
-    path: Packages/PipCore
+  PlumCore:
+    path: Packages/PlumCore
 
 settings:
   base:
@@ -17,26 +17,26 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
 
 targets:
-  Pip:
+  Plum:
     type: application
     platform: macOS
     deploymentTarget: "14.0"
     sources:
-      - path: PipApp/Sources
-      - path: PipApp/Resources/Assets.xcassets
+      - path: PlumApp/Sources
+      - path: PlumApp/Resources/Assets.xcassets
     info:
-      path: PipApp/Resources/Info.plist
+      path: PlumApp/Resources/Info.plist
     dependencies:
-      - package: PipCore
-        product: PipCore
+      - package: PlumCore
+        product: PlumCore
       - sdk: Carbon.framework
       - sdk: CloudKit.framework
       - sdk: ServiceManagement.framework
     settings:
       base:
-        PRODUCT_NAME: Pip
-        PRODUCT_BUNDLE_IDENTIFIER: com.pipnotes.app
-        INFOPLIST_FILE: PipApp/Resources/Info.plist
+        PRODUCT_NAME: Plum
+        PRODUCT_BUNDLE_IDENTIFIER: com.grabplum.app
+        INFOPLIST_FILE: PlumApp/Resources/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMBINE_HIDPI_IMAGES: YES
         LD_RUNPATH_SEARCH_PATHS:
@@ -51,10 +51,10 @@ targets:
           ONLY_ACTIVE_ARCH: NO
 
 schemes:
-  Pip:
+  Plum:
     build:
       targets:
-        Pip: all
+        Plum: all
     run:
       config: Debug
     archive:

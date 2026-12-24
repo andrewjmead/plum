@@ -1,9 +1,8 @@
 import Foundation
 
-/// One of the 7 fixed note slots in Pip, designed for deterministic 1-to-1 CloudKit sync
+/// One of the 7 fixed note slots in Plum, designed for deterministic 1-to-1 CloudKit sync
 /// between macOS and future iOS clients.
 public struct NoteRecord: Identifiable, Codable, Equatable, Sendable {
-    public let id: String
     public let index: Int
     public var document: RichTextDocument
     public var updatedAt: Date
@@ -17,7 +16,6 @@ public struct NoteRecord: Identifiable, Codable, Equatable, Sendable {
         modifiedByDeviceID: String = "",
         version: Int = 0
     ) {
-        self.id = Self.recordID(for: index)
         self.index = index
         self.document = document
         self.updatedAt = updatedAt
@@ -25,13 +23,17 @@ public struct NoteRecord: Identifiable, Codable, Equatable, Sendable {
         self.version = version
     }
 
+    /// The note's CloudKit record name. It follows from the slot, so it is not stored: a file
+    /// written when the app was named Pip, with "pip-note-0" in it, loads as "plum-note-0".
+    public var id: String { Self.recordID(for: index) }
+
     public static func recordID(for index: Int) -> String {
-        "pip-note-\(index)"
+        "plum-note-\(index)"
     }
 
     public static func index(fromRecordID recordID: String) -> Int? {
-        guard recordID.hasPrefix("pip-note-") else { return nil }
-        let suffix = recordID.dropFirst("pip-note-".count)
+        guard recordID.hasPrefix("plum-note-") else { return nil }
+        let suffix = recordID.dropFirst("plum-note-".count)
         guard let idx = Int(suffix), (0..<NotePalette.slotCount).contains(idx) else { return nil }
         return idx
     }

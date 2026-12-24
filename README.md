@@ -1,4 +1,4 @@
-# Pip
+# Plum
 
 A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, rebuilt from scratch in native AppKit + SwiftUI with an iOS-ready CloudKit sync core.
 
@@ -6,8 +6,8 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 
 - **Menu Bar Only (No Dock Icon):** Runs purely as a menu bar utility (`LSUIElement = true`) while opening a real, moveable, resizable standalone window — never pinned awkwardly to the menu bar.
 - **Two Global Keyboard Shortcuts (Customizable in Settings):**
-  - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Pip to the front on your active Space, or hides it and returns focus straight back to your previous app.
-  - **Float / Unfloat (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — instantly pins or unpins Pip above all other windows.
+  - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Plum to the front on your active Space, or hides it and returns focus straight back to your previous app.
+  - **Float / Unfloat (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — instantly pins or unpins Plum above all other windows.
 - **Liquid Glass, Chromeless UI:**
   - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
   - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
@@ -15,18 +15,18 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
   - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
 - **Rich Text Tinted to Each Note:** `⌘B` bold and `⌘⇧H` headings automatically tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. Includes smart paste and optional smart lists: `- ` or `* ` becomes `• `, and a line that starts with `1. ` begins a numbered list that Return continues.
-- **Ready for Your Future iOS App:** All data models, color palettes, semantic rich-text storage, atomic local persistence, and Apple `CKSyncEngine` CloudKit sync live in the shared cross-platform Swift Package `Packages/PipCore` (macOS 14+ & iOS 17+).
+- **Ready for Your Future iOS App:** All data models, color palettes, semantic rich-text storage, atomic local persistence, and Apple `CKSyncEngine` CloudKit sync live in the shared cross-platform Swift Package `Packages/PlumCore` (macOS 14+ & iOS 17+).
 
 ---
 
-## Download Pre-Built `Pip.app`
+## Download Pre-Built `Plum.app`
 
 Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and uploads two artifacts:
 
-- **`Pip-macOS-dmg`** (`Pip.dmg` — drag `Pip.app` to Applications)
-- **`Pip-macOS-zip`** (`Pip-macOS.zip`)
+- **`Plum-macOS-dmg`** (`Plum.dmg` — drag `Plum.app` to Applications)
+- **`Plum-macOS-zip`** (`Plum-macOS.zip`)
 
-> **First Launch Note (Ad-Hoc Signed CI Build):** Because GitHub Actions builds are ad-hoc signed rather than Apple-notarized, macOS Gatekeeper may ask you to confirm on first open. Right-click `Pip.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Pip.app`), then launch normally.
+> **First Launch Note (Ad-Hoc Signed CI Build):** Because GitHub Actions builds are ad-hoc signed rather than Apple-notarized, macOS Gatekeeper may ask you to confirm on first open. Right-click `Plum.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Plum.app`), then launch normally.
 
 ---
 
@@ -39,21 +39,23 @@ Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a M
 2. Generate and open the Xcode project:
    ```bash
    xcodegen generate
-   open Pip.xcodeproj
+   open Plum.xcodeproj
    ```
 3. Press **⌘R** to build and run.
 
 ### Enabling iCloud Sync (Mac ↔ Future iOS App)
 
-Out of the box, Pip detects whether iCloud entitlements are present and safely runs in **Local-First Mode** (`~/Library/Application Support/Pip/notes.json`) so ad-hoc builds work immediately without crashing.
+Out of the box, Plum detects whether iCloud entitlements are present and safely runs in **Local-First Mode** (`~/Library/Application Support/Plum/notes.json`) so ad-hoc builds work immediately without crashing.
+
+Plum was first named Pip. The first time Plum runs on a Mac that had Pip, it copies Pip's notes (`~/Library/Application Support/Pip`) and settings (`com.pipnotes.app`) into its own, and leaves Pip's files as they are. JSON backups exported from Pip still import.
 
 To turn on live **iCloud / CloudKit** sync across your Mac and future iOS app:
-1. Open `Pip.xcodeproj` → select the **Pip** target → **Signing & Capabilities**.
-2. Choose your **Apple Developer Team** and set a unique **Bundle Identifier** (e.g., `com.yourname.pip`).
-3. Click **+ Capability → iCloud**, check **CloudKit**, and select/create a container (e.g., `iCloud.com.yourname.pip`). *(A reference entitlements template is included at `PipApp/Resources/Pip-iCloud.entitlements`.)*
-4. Build & run — `PipCore`'s `CloudKitNoteSyncEngine` automatically detects the CloudKit entitlement and starts syncing all 7 fixed notes (`pip-note-0` through `pip-note-6`) in the private `PipNotesZone`.
+1. Open `Plum.xcodeproj` → select the **Plum** target → **Signing & Capabilities**.
+2. Choose your **Apple Developer Team** and set a unique **Bundle Identifier** (e.g., `com.yourname.plum`).
+3. Click **+ Capability → iCloud**, check **CloudKit**, and select/create a container (e.g., `iCloud.com.yourname.plum`). *(A reference entitlements template is included at `PlumApp/Resources/Plum-iCloud.entitlements`.)*
+4. Build & run — `PlumCore`'s `CloudKitNoteSyncEngine` automatically detects the CloudKit entitlement and starts syncing all 7 fixed notes (`plum-note-0` through `plum-note-6`) in the private `PlumNotesZone`.
 
-When you build the companion iOS app later, add `Packages/PipCore` as a local Swift Package dependency and point the iOS target to the exact same iCloud container ID — syncing works automatically with zero schema changes.
+When you build the companion iOS app later, add `Packages/PlumCore` as a local Swift Package dependency and point the iOS target to the exact same iCloud container ID — syncing works automatically with zero schema changes.
 
 ---
 

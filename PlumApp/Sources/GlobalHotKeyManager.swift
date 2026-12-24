@@ -10,7 +10,7 @@ public final class GlobalHotKeyManager {
         case toggleFloating = 2
     }
 
-    private static let signature: OSType = 0x5049504E // 'PIPN'
+    private static let signature: OSType = 0x504C554D // 'PLUM'
 
     private var eventHandlerRef: EventHandlerRef?
     private var hotKeyRefs: [Action: EventHotKeyRef] = [:]

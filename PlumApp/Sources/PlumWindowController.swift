@@ -1,9 +1,9 @@
 import AppKit
 import Combine
 import Foundation
-import PipCore
+import PlumCore
 
-/// Top drag strip — the sole region used to move the standalone Pip window so dragging
+/// Top drag strip — the sole region used to move the standalone Plum window so dragging
 /// near the bottom dock or editor text never accidentally moves the window.
 final class WindowDragStripView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
@@ -15,9 +15,9 @@ final class WindowDragStripView: NSView {
 
 /// The window's content view. The drag strips and the bottom bar lie over the editors, and a
 /// text view shows its I-beam wherever its frame reaches, whatever covers it. This view sets
-/// the pointer for those layers; `PipTextView` leaves the pointer alone while one of them is
+/// the pointer for those layers; `PlumTextView` leaves the pointer alone while one of them is
 /// under it.
-private final class PipRootView: NSView {
+private final class PlumRootView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -44,7 +44,7 @@ private final class PipRootView: NSView {
                 NSCursor.openHand.set()
                 return
             }
-            if candidate is PipBottomBarHostingView {
+            if candidate is PlumBottomBarHostingView {
                 NSCursor.arrow.set()
                 return
             }
@@ -54,8 +54,8 @@ private final class PipRootView: NSView {
 }
 
 /// Custom NSScrollView that forwards clicks in empty overscroll / short-note space below
-/// the text directly to its `PipTextView` so clicking anywhere in the window focuses typing.
-private final class PipScrollView: NSScrollView {
+/// the text directly to its `PlumTextView` so clicking anywhere in the window focuses typing.
+private final class PlumScrollView: NSScrollView {
     /// False while this note fades out behind the incoming one, so a click during
     /// the crossfade cannot land in an editor that is about to be hidden.
     var acceptsMouse = true
@@ -72,7 +72,7 @@ private final class PipScrollView: NSScrollView {
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
-        if let tv = documentView as? PipTextView {
+        if let tv = documentView as? PlumTextView {
             window?.makeFirstResponder(tv)
             let end = (tv.textStorage?.length) ?? 0
             tv.setSelectedRange(NSRange(location: end, length: 0))
@@ -82,7 +82,7 @@ private final class PipScrollView: NSScrollView {
 
 /// Soft vertical gradient overlay used at the top and bottom edges of the scrolling note
 /// so content fades gently under the top drag margin and behind the floating Liquid Glass dock.
-public final class PipScrollFadeView: NSView {
+public final class PlumScrollFadeView: NSView {
     public enum Edge {
         case top
         case bottom
@@ -149,7 +149,7 @@ public final class PipScrollFadeView: NSView {
 
 private extension CALayer {
     private static func fadeKey(_ keyPath: String) -> String {
-        "pip.fade.\(keyPath)"
+        "plum.fade.\(keyPath)"
     }
 
     /// The value on screen now: mid-animation while one runs, otherwise the model value.
@@ -239,7 +239,7 @@ private final class NoteSwipeRecognizer {
 /// Standalone moveable & resizable panel relying on macOS system window chrome
 /// (native Tahoe/Sequoia corner radius, shadow, and resize handles) with no Dock icon.
 /// Window dragging is strictly restricted to the top drag strip (`isMovableByWindowBackground = false`).
-public final class PipPanel: NSPanel {
+public final class PlumPanel: NSPanel {
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { true }
 
@@ -270,7 +270,7 @@ public final class PipPanel: NSPanel {
         isMovableByWindowBackground = false
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
-        minSize = NSSize(width: PipBottomBarMetrics.minimumWindowWidth, height: 280)
+        minSize = NSSize(width: PlumBottomBarMetrics.minimumWindowWidth, height: 280)
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
         standardWindowButton(.closeButton)?.isHidden = true
@@ -279,30 +279,30 @@ public final class PipPanel: NSPanel {
     }
 }
 
-/// Manages the standalone Pip window with:
+/// Manages the standalone Plum window with:
 /// - Native macOS behind-window vibrancy + translucent active-note wash
 /// - Top drag strip (28pt) as the sole window-move handle
-/// - 7 pre-warmed `PipTextView` editors for sub-millisecond note switching
+/// - 7 pre-warmed `PlumTextView` editors for sub-millisecond note switching
 /// - Optional top & bottom scroll fades + optional Virtual Space (scroll past end)
 /// - Native macOS 26 Liquid Glass bottom dock + circular "..." menu aligned at 14pt from bottom & right edges
 @MainActor
-public final class PipWindowController: NSWindowController, NSWindowDelegate, PipTextViewCommandDelegate {
+public final class PlumWindowController: NSWindowController, NSWindowDelegate, PlumTextViewCommandDelegate {
     private let repository: NoteRepository
     private let preferences: AppPreferences
     private let onOpenSettings: () -> Void
 
-    private let rootContainer = PipRootView()
+    private let rootContainer = PlumRootView()
     private let visualEffectBackdrop = NSVisualEffectView()
     private let tintWashView = NSView()
     private let editorDeckContainer = NSView()
-    private let topFadeView = PipScrollFadeView(edge: .top)
-    private let bottomFadeView = PipScrollFadeView(edge: .bottom)
+    private let topFadeView = PlumScrollFadeView(edge: .top)
+    private let bottomFadeView = PlumScrollFadeView(edge: .bottom)
     /// The same two fades along the scroller's strip on the trailing edge, placed under the
     /// editors instead of over them. The background fades without a seam, and the scroll bar,
     /// drawn above these, keeps its full strength.
-    private let topFadeUnderScroller = PipScrollFadeView(edge: .top)
-    private let bottomFadeUnderScroller = PipScrollFadeView(edge: .bottom)
-    private var fadeViews: [PipScrollFadeView] {
+    private let topFadeUnderScroller = PlumScrollFadeView(edge: .top)
+    private let bottomFadeUnderScroller = PlumScrollFadeView(edge: .bottom)
+    private var fadeViews: [PlumScrollFadeView] {
         [topFadeView, bottomFadeView, topFadeUnderScroller, bottomFadeUnderScroller]
     }
     private let topDragStrip = WindowDragStripView()
@@ -310,13 +310,13 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
     private let noteSwipe = NoteSwipeRecognizer()
 
-    private let bottomBarModel = PipBottomBarModel()
-    private lazy var bottomBarHostingView = PipBottomBarHostingView(
-        rootView: PipLiquidGlassBottomBar(model: bottomBarModel)
+    private let bottomBarModel = PlumBottomBarModel()
+    private lazy var bottomBarHostingView = PlumBottomBarHostingView(
+        rootView: PlumLiquidGlassBottomBar(model: bottomBarModel)
     )
 
-    private var scrollViews: [PipScrollView] = []
-    private var textViews: [PipTextView] = []
+    private var scrollViews: [PlumScrollView] = []
+    private var textViews: [PlumTextView] = []
 
     /// Notes edited since the repository last received their text.
     private var slotsWithUncommittedEdits: Set<Int> = []
@@ -337,8 +337,8 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
 
         // A frame saved before the minimum width grew can be narrower than the window allows.
         var initialRect = preferences.savedWindowFrame ?? Self.defaultCenteredFrame()
-        initialRect.size.width = max(initialRect.width, PipBottomBarMetrics.minimumWindowWidth)
-        let panel = PipPanel(contentRect: initialRect)
+        initialRect.size.width = max(initialRect.width, PlumBottomBarMetrics.minimumWindowWidth)
+        let panel = PlumPanel(contentRect: initialRect)
         super.init(window: panel)
 
         panel.delegate = self
@@ -369,7 +369,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         return NSRect(origin: NSPoint(x: 300, y: 300), size: size)
     }
 
-    private func setupContentHierarchy(in panel: PipPanel) {
+    private func setupContentHierarchy(in panel: PlumPanel) {
         rootContainer.wantsLayer = true
         rootContainer.translatesAutoresizingMaskIntoConstraints = false
 
@@ -484,7 +484,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         let initialHeight = max(240, panel.frame.height)
         for idx in 0..<NotePalette.slotCount {
             let colors = NotePalette.palette(for: idx).colors(isDark: isDark)
-            let textView = PipTextView(
+            let textView = PlumTextView(
                 slotIndex: idx,
                 colors: colors,
                 fontChoice: preferences.fontChoice,
@@ -502,7 +502,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
             }
             textView.loadDocument(repository.note(at: idx).document)
 
-            let scrollView = PipScrollView()
+            let scrollView = PlumScrollView()
             scrollView.documentView = textView
             scrollView.hasVerticalScroller = true
             scrollView.hasHorizontalScroller = false
@@ -719,7 +719,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
     // MARK: - Bottom-Right Native "..." Menu
 
     private func presentMoreMenu() {
-        let menu = NSMenu(title: "Pip Actions")
+        let menu = NSMenu(title: "Plum Actions")
         // Copy and Clear have nothing to act on in an empty note, so each item's state is set here.
         menu.autoenablesItems = false
 
@@ -958,7 +958,7 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         selectNote(at: prev, focusEditor: true)
     }
 
-    public func activeTextView() -> PipTextView? {
+    public func activeTextView() -> PlumTextView? {
         let idx = preferences.selectedNoteIndex
         guard (0..<textViews.count).contains(idx) else { return nil }
         return textViews[idx]
@@ -1051,9 +1051,9 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         preferences.savedWindowFrame = frame
     }
 
-    // MARK: - PipTextViewCommandDelegate
+    // MARK: - PlumTextViewCommandDelegate
 
-    public func pipTextViewDidChangeContent(_ textView: PipTextView, slotIndex: Int) {
+    public func plumTextViewDidChangeContent(_ textView: PlumTextView, slotIndex: Int) {
         slotsWithUncommittedEdits.insert(slotIndex)
 
         // The dock shows whether each note is empty, so a change in that goes through at once.
@@ -1094,31 +1094,31 @@ public final class PipWindowController: NSWindowController, NSWindowDelegate, Pi
         refreshChrome()
     }
 
-    public func pipTextView(_ textView: PipTextView, didRequestSelectSlot index: Int) {
+    public func plumTextView(_ textView: PlumTextView, didRequestSelectSlot index: Int) {
         selectNote(at: index, focusEditor: true)
     }
 
-    public func pipTextViewDidRequestSelectNextSlot(_ textView: PipTextView) {
+    public func plumTextViewDidRequestSelectNextSlot(_ textView: PlumTextView) {
         selectNextNote()
     }
 
-    public func pipTextViewDidRequestSelectPreviousSlot(_ textView: PipTextView) {
+    public func plumTextViewDidRequestSelectPreviousSlot(_ textView: PlumTextView) {
         selectPreviousNote()
     }
 
-    public func pipTextViewDidRequestSelectFirstEmptySlot(_ textView: PipTextView) {
+    public func plumTextViewDidRequestSelectFirstEmptySlot(_ textView: PlumTextView) {
         selectFirstEmptyNote()
     }
 
-    public func pipTextViewDidRequestToggleFloating(_ textView: PipTextView) {
+    public func plumTextViewDidRequestToggleFloating(_ textView: PlumTextView) {
         toggleFloating()
     }
 
-    public func pipTextViewDidRequestOpenSettings(_ textView: PipTextView) {
+    public func plumTextViewDidRequestOpenSettings(_ textView: PlumTextView) {
         onOpenSettings()
     }
 
-    public func pipTextViewDidRequestHideWindow(_ textView: PipTextView) {
+    public func plumTextViewDidRequestHideWindow(_ textView: PlumTextView) {
         sendToBack()
     }
 }
