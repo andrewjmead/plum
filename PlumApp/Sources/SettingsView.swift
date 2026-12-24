@@ -35,6 +35,15 @@ public struct SettingsView: View {
                     }
                 }
 
+                Toggle(isOn: $preferences.cornerMode) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Corner Mode")
+                        Text("Keep Plum in a corner of the screen. Throw the window toward another corner to move it there")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Toggle(isOn: $preferences.escapeHidesWindow) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Esc Hides Plum")

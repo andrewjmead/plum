@@ -6,10 +6,17 @@ import PlumCore
 /// Top drag strip — the sole region used to move the standalone Plum window so dragging
 /// near the bottom dock or editor text never accidentally moves the window.
 final class WindowDragStripView: NSView {
+    /// Moves the window itself while corner mode is on; otherwise the system does.
+    weak var cornerMode: WindowCornerMode?
+
     override var mouseDownCanMoveWindow: Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        window?.performDrag(with: event)
+        if let cornerMode, cornerMode.isEnabled {
+            cornerMode.trackDrag(from: event)
+        } else {
+            window?.performDrag(with: event)
+        }
     }
 }
 
@@ -309,6 +316,7 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
     private let bottomDragStrip = WindowDragStripView()
 
     private let noteSwipe = NoteSwipeRecognizer()
+    private let cornerMode: WindowCornerMode
 
     private let bottomBarModel = PlumBottomBarModel()
     private lazy var bottomBarHostingView = PlumBottomBarHostingView(
@@ -339,7 +347,10 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         var initialRect = preferences.savedWindowFrame ?? Self.defaultCenteredFrame()
         initialRect.size.width = max(initialRect.width, PlumBottomBarMetrics.minimumWindowWidth)
         let panel = PlumPanel(contentRect: initialRect)
+        cornerMode = WindowCornerMode(window: panel)
         super.init(window: panel)
+        topDragStrip.cornerMode = cornerMode
+        bottomDragStrip.cornerMode = cornerMode
 
         panel.delegate = self
         setupContentHierarchy(in: panel)
@@ -556,6 +567,20 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         preferences.$swipeBetweenNotes
             .sink { [weak self] enabled in
                 self?.noteSwipe.isEnabled = enabled
+            }
+            .store(in: &cancellables)
+
+        preferences.$cornerMode
+            .sink { [weak self] enabled in
+                self?.cornerMode.isEnabled = enabled
+            }
+            .store(in: &cancellables)
+
+        // A corner is measured from the usable screen area, which moves with the Dock, the
+        // menu bar, and the display arrangement.
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { [weak self] _ in
+                self?.cornerMode.settle(animated: true)
             }
             .store(in: &cancellables)
 
@@ -1038,6 +1063,11 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
     public func windowDidResize(_ notification: Notification) {
         saveWindowFrame()
         updateVirtualSpace(preferences.virtualSpace)
+    }
+
+    public func windowDidEndLiveResize(_ notification: Notification) {
+        // In corner mode a resize can pull the window off its corner or past the margin.
+        cornerMode.settle(animated: true)
     }
 
     public func windowDidResignKey(_ notification: Notification) {

@@ -410,6 +410,7 @@ public final class AppPreferences: ObservableObject {
     private enum Keys {
         static let selectedNoteIndex = "plum.selectedNoteIndex"
         static let isFloating = "plum.isFloating"
+        static let cornerMode = "plum.cornerMode"
         static let appearanceMode = "plum.appearanceMode"
         static let fontChoice = "plum.fontChoice"
         static let fontSize = "plum.fontSize"
@@ -481,6 +482,11 @@ public final class AppPreferences: ObservableObject {
 
     @Published public var escapeHidesWindow: Bool {
         didSet { defaults.set(escapeHidesWindow, forKey: Keys.escapeHidesWindow) }
+    }
+
+    /// Keep the note window in a screen corner, thrown from one to another. Off by default.
+    @Published public var cornerMode: Bool {
+        didSet { defaults.set(cornerMode, forKey: Keys.cornerMode) }
     }
 
     @Published public var checkSpelling: Bool {
@@ -568,6 +574,7 @@ public final class AppPreferences: ObservableObject {
         let storedIdx = defaults.object(forKey: Keys.selectedNoteIndex) as? Int ?? 0
         self.selectedNoteIndex = max(0, min(NotePalette.slotCount - 1, storedIdx))
         self.isFloating = defaults.bool(forKey: Keys.isFloating)
+        self.cornerMode = defaults.bool(forKey: Keys.cornerMode)
 
         if let rawAppearance = defaults.string(forKey: Keys.appearanceMode),
            let mode = AppearanceMode(rawValue: rawAppearance) {
