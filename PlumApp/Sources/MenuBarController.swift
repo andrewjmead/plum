@@ -1,25 +1,24 @@
 import AppKit
 import Foundation
-import PlumCore
 
 /// Manages the menu-bar-only NSStatusItem (no Dock icon).
 /// - Left-click (mouseDown): toggles Plum window immediately (bring to front / send to back)
-/// - Right-click / Control-click: shows quick actions menu with standard right-aligned macOS shortcuts
+/// - Right-click / Control-click: shows a menu of the window's switches, Settings, and Quit, with
+///   Install Update… at the top once a newer version has been found
 @MainActor
 public final class MenuBarController: NSObject {
     private let statusItem: NSStatusItem
-    private let repository: NoteRepository
     private let preferences: AppPreferences
+    private let updates: UpdateController?
 
     public var onToggleWindow: (() -> Void)?
     public var onToggleFloating: (() -> Void)?
-    public var onSelectNote: ((Int) -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var onQuit: (() -> Void)?
 
-    public init(repository: NoteRepository, preferences: AppPreferences) {
-        self.repository = repository
+    public init(preferences: AppPreferences, updates: UpdateController?) {
         self.preferences = preferences
+        self.updates = updates
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
         configureButton()
@@ -57,10 +56,21 @@ public final class MenuBarController: NSObject {
 
     private func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        // Shown only once a check has found a newer version than this one, as in the "..." menu.
+        if let updates, let version = updates.availableVersion {
+            let updateItem = NSMenuItem(title: "Install Update…", action: #selector(menuInstallUpdate), keyEquivalent: "")
+            updateItem.target = self
+            updateItem.isEnabled = updates.canCheckForUpdates
+            updateItem.toolTip = "Version \(version) is available. You have version \(updates.installedVersion)."
+            menu.addItem(updateItem)
+            menu.addItem(.separator())
+        }
 
         let toggleCombo = preferences.toggleWindowHotkey
         let toggleItem = NSMenuItem(
-            title: "Show / Hide Plum",
+            title: "Toggle Plum",
             action: #selector(menuToggleWindow),
             keyEquivalent: toggleCombo.menuKeyEquivalent
         )
@@ -79,27 +89,10 @@ public final class MenuBarController: NSObject {
         floatItem.state = preferences.isFloating ? .on : .off
         menu.addItem(floatItem)
 
-        menu.addItem(.separator())
-
-        for idx in 0..<NotePalette.slotCount {
-            let note = repository.note(at: idx)
-            let palette = note.palette
-            let preview = note.document.firstLinePreview(maxLength: 28)
-            let title = preview.isEmpty ? "\(idx + 1). \(palette.name)" : "\(idx + 1). \(preview)"
-
-            let slotCombo = preferences.combo(for: EditorShortcutAction.noteSlotActions[idx])
-            let item = NSMenuItem(
-                title: title,
-                action: #selector(menuSelectNote(_:)),
-                keyEquivalent: slotCombo.menuKeyEquivalent
-            )
-            item.keyEquivalentModifierMask = slotCombo.modifierFlags
-            item.tag = idx
-            item.target = self
-            item.state = (idx == preferences.selectedNoteIndex) ? .on : .off
-            item.image = Self.makeSwatchDot(color: palette.dotSwatch.nsColor, filled: !note.isEmpty)
-            menu.addItem(item)
-        }
+        let cornerItem = NSMenuItem(title: "Corner Mode", action: #selector(menuToggleCornerMode), keyEquivalent: "")
+        cornerItem.target = self
+        cornerItem.state = preferences.cornerMode ? .on : .off
+        menu.addItem(cornerItem)
 
         menu.addItem(.separator())
 
@@ -116,9 +109,10 @@ public final class MenuBarController: NSObject {
         return menu
     }
 
+    @objc private func menuInstallUpdate() { updates?.checkForUpdates() }
     @objc private func menuToggleWindow() { onToggleWindow?() }
     @objc private func menuToggleFloating() { onToggleFloating?() }
-    @objc private func menuSelectNote(_ sender: NSMenuItem) { onSelectNote?(sender.tag) }
+    @objc private func menuToggleCornerMode() { preferences.cornerMode.toggle() }
     @objc private func menuOpenSettings() { onOpenSettings?() }
     @objc private func menuQuit() { onQuit?() }
 
@@ -138,24 +132,5 @@ public final class MenuBarController: NSObject {
         }
         image.isTemplate = true
         return image
-    }
-
-    private static func makeSwatchDot(color: NSColor, filled: Bool) -> NSImage {
-        let size = NSSize(width: 11, height: 11)
-        let img = NSImage(size: size, flipped: false) { rect in
-            let circle = rect.insetBy(dx: 1.5, dy: 1.5)
-            let path = NSBezierPath(ovalIn: circle)
-            if filled {
-                color.setFill()
-                path.fill()
-            } else {
-                color.withAlphaComponent(0.7).setStroke()
-                path.lineWidth = 1.5
-                path.stroke()
-            }
-            return true
-        }
-        img.isTemplate = false
-        return img
     }
 }

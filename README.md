@@ -24,7 +24,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 
 Download **[Plum.dmg](https://github.com/andrewjmead/plum/releases/latest/download/Plum.dmg)**, open it, and drag `Plum.app` to Applications. Plum is signed with an Apple Developer ID and notarized by Apple, so macOS opens it without a Gatekeeper warning.
 
-Once installed, Plum updates itself with [Sparkle](https://sparkle-project.org). Each time its window opens, and at most once every five minutes, it quietly looks for a newer version. When there is one, **Install Update…** appears in the `…` menu and opens Sparkle's update window, which downloads it, installs it, and relaunches Plum. **Settings → Updates → Check for Updates…** looks right away.
+Once installed, Plum updates itself with [Sparkle](https://sparkle-project.org). Each time its window opens, and at most once every five minutes, it quietly looks for a newer version. When there is one, **Install Update…** appears in the `…` menu and the menu bar icon's right-click menu, and opens Sparkle's update window, which downloads it, installs it, and relaunches Plum. **Settings → Updates → Check for Updates…** looks right away.
 
 Plum's version is a single number that counts up, such as 31, then 32. Every push to `main` runs the **Build macOS App** GitHub Actions workflow on a Mac runner and publishes the result as a [GitHub release](https://github.com/andrewjmead/plum/releases) tagged `v<number>`, with three files:
 

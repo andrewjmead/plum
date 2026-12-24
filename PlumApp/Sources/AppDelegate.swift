@@ -31,16 +31,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         self.windowController = wc
 
-        let mb = MenuBarController(repository: repository, preferences: preferences)
+        let mb = MenuBarController(preferences: preferences, updates: updates)
         mb.onToggleWindow = { [weak self] in
             self?.windowController?.toggleFrontAndBack()
         }
         mb.onToggleFloating = { [weak self] in
             self?.windowController?.toggleFloating()
-        }
-        mb.onSelectNote = { [weak self] idx in
-            self?.windowController?.selectNote(at: idx, focusEditor: true)
-            self?.windowController?.bringToFront()
         }
         mb.onOpenSettings = { [weak self] in
             self?.openSettings()
