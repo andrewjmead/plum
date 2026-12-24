@@ -26,6 +26,9 @@ public struct SettingsView: View {
         )
     }
 
+    /// The smallest the Settings content gets, and the size its window opens at.
+    static let minimumSize = CGSize(width: 480, height: 520)
+
     public var body: some View {
         Form {
             Section("General") {
@@ -265,7 +268,12 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 480, idealWidth: 500, minHeight: 520, idealHeight: 620)
+        .frame(
+            minWidth: Self.minimumSize.width,
+            idealWidth: 500,
+            minHeight: Self.minimumSize.height,
+            idealHeight: 620
+        )
         .preferredColorScheme(preferences.appearanceMode.colorScheme)
     }
 
@@ -367,10 +375,12 @@ public final class SettingsWindowController: NSWindowController {
         let window = NSWindow(contentViewController: hosting)
         window.title = "Plum Settings"
         window.styleMask = [.titled, .closable, .resizable]
+        // Without a size of its own the window is empty until SwiftUI sizes it, some time after
+        // it is shown, and centering an empty window leaves Settings off to one side.
+        window.setContentSize(SettingsView.minimumSize)
         window.minSize = NSSize(width: 480, height: 500)
         window.isReleasedWhenClosed = false
         window.appearance = preferences.appearanceMode.nsAppearance
-        window.center()
         super.init(window: window)
     }
 
@@ -381,6 +391,14 @@ public final class SettingsWindowController: NSWindowController {
 
     public func present() {
         guard let window else { return }
+        if !window.isVisible {
+            // Settings opens centered every time, on the screen being worked on, wherever it
+            // was dragged to before it was closed.
+            if let screen = NSScreen.main {
+                window.setFrameOrigin(screen.visibleFrame.origin)
+            }
+            window.center()
+        }
         window.level = .floating
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
