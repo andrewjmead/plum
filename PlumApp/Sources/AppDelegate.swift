@@ -67,6 +67,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.windowController?.toggleFrontAndBack()
             case .toggleFloating:
                 self.windowController?.toggleFloating()
+            case .rotateCornerClockwise:
+                self.windowController?.rotateCorner(clockwise: true)
+            case .rotateCornerCounterclockwise:
+                self.windowController?.rotateCorner(clockwise: false)
             }
         }
 
@@ -86,6 +90,27 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .sink { [weak self] combo in
                 self?.hotKeyManager.register(combo: combo, for: .toggleFloating)
+            }
+            .store(in: &cancellables)
+
+        // The rotate shortcuts are held only while they can act: in Corner Mode with the note
+        // window on top. The rest of the time their keys still reach other apps.
+        let canRotateCorner = preferences.$cornerMode
+            .combineLatest(windowController?.isOnTopPublisher ?? Just(false).eraseToAnyPublisher())
+            .map { cornerMode, isOnTop in cornerMode && isOnTop }
+            .removeDuplicates()
+
+        preferences.$rotateCornerClockwiseHotkey
+            .combineLatest(canRotateCorner)
+            .sink { [weak self] combo, canRotate in
+                self?.hotKeyManager.register(combo: canRotate ? combo : nil, for: .rotateCornerClockwise)
+            }
+            .store(in: &cancellables)
+
+        preferences.$rotateCornerCounterclockwiseHotkey
+            .combineLatest(canRotateCorner)
+            .sink { [weak self] combo, canRotate in
+                self?.hotKeyManager.register(combo: canRotate ? combo : nil, for: .rotateCornerCounterclockwise)
             }
             .store(in: &cancellables)
 

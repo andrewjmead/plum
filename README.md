@@ -8,7 +8,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 - **Two Global Keyboard Shortcuts (Customizable in Settings):**
   - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Plum to the front on your active Space, or hides it and returns focus straight back to your previous app.
   - **Float Mode (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — keeps Plum above all other windows, or lets it go back among them.
-- **Optional Corner Mode (off by default):** Plum rests in a corner of the screen with an even 10pt margin, like a Picture in Picture window. Drag it by the top or bottom edge and throw it toward another corner, and it glides there. Turn it on in Settings, the `…` menu, or the menu bar icon's right-click menu.
+- **Optional Corner Mode (off by default):** Plum rests in a corner of the screen with an even 10pt margin, like a Picture in Picture window. Drag it by the top or bottom edge and throw it toward another corner, and it glides there. Turn it on in Settings, the `…` menu, or the menu bar icon's right-click menu. Two more global shortcuts, **Rotate Clockwise** and **Rotate Counterclockwise**, move it to the next corner from any app while it is on top (focused, or showing with Float Mode on). They have no default keys: record your own under Settings → Global Shortcuts.
 - **Liquid Glass, Chromeless UI:**
   - Full-bleed translucent tinted glass window relying on macOS system window radii and blur — no header bar, no footer clutter, and no awkward left-side close button.
   - Centered 40pt floating Liquid Glass bottom dock with 7 flat colored dots (solid dot for notes with content, hollow ring for empty notes, concentric raised glass droplet around the active dot).
@@ -81,6 +81,7 @@ When you build the companion iOS app later, add `Packages/PlumCore` as a local S
 | --- | --- |
 | Bring to Front / Send to Back (Global) | `⌃⌥Space` *(customizable)* |
 | Toggle Float Mode (Global) | `⌃⌥F` *(customizable)* / `⌘⇧F` |
+| Rotate Clockwise / Counterclockwise in Corner Mode (Global) | none *(record your own in Settings)* |
 | Switch to Note 1–7 | `⌘1` – `⌘7` |
 | Previous / Next Note | `⌘⇧[` / `⌘⇧]` (or `⌃⇧Tab` / `⌃Tab`) |
 | First Empty Note (shakes the window when all 7 are used) | `⌘N` |

@@ -23,6 +23,8 @@ final class WindowCornerMode {
 
     private weak var window: NSWindow?
     private var glideTimer: Timer?
+    /// Where the glide in progress will end, so a second rotation continues from there.
+    private var glideTarget: NSPoint?
 
     var isEnabled = false {
         didSet {
@@ -86,30 +88,64 @@ final class WindowCornerMode {
         }
     }
 
+    /// Moves the window to the next corner around its screen, clockwise or counterclockwise
+    /// as seen on screen.
+    func rotate(clockwise: Bool) {
+        guard isEnabled, let window, window.isVisible else { return }
+        let size = window.frame.size
+        // Mid-glide, the window counts as already being in the corner it is gliding to.
+        let origin = glideTarget ?? window.frame.origin
+        let center = NSPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+        guard let area = restingArea(holding: center) else { return }
+
+        let isLeft = center.x < area.midX
+        let isBottom = center.y < area.midY
+        // Clockwise runs top left, top right, bottom right, bottom left: sideways from the
+        // top left and bottom right corners, up or down from the other two.
+        let movesSideways = clockwise ? isLeft != isBottom : isLeft == isBottom
+        let endsLeft = movesSideways ? !isLeft : isLeft
+        let endsBottom = movesSideways ? isBottom : !isBottom
+        let target = NSPoint(
+            x: endsLeft ? area.minX : area.maxX - size.width,
+            y: endsBottom ? area.minY : area.maxY - size.height
+        )
+        glide(to: target, startingAt: .zero)
+    }
+
+    /// The part of the screen holding `point` that the window rests inside: clear of the menu
+    /// bar and Dock, and a margin in from the edges.
+    private func restingArea(holding point: NSPoint) -> NSRect? {
+        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? window?.screen ?? NSScreen.main
+        return screen?.visibleFrame.insetBy(dx: Self.margin, dy: Self.margin)
+    }
+
     /// Where the window rests when its centre is headed for `aim`: the nearest corner of the
-    /// screen that holds that point, clear of the menu bar and Dock.
+    /// screen that holds that point.
     private func restingOrigin(aimedAt aim: NSPoint) -> NSPoint? {
-        guard let window else { return nil }
-        let screen = NSScreen.screens.first { $0.frame.contains(aim) } ?? window.screen ?? NSScreen.main
-        guard let area = screen?.visibleFrame.insetBy(dx: Self.margin, dy: Self.margin) else { return nil }
+        guard let window, let area = restingArea(holding: aim) else { return nil }
         return NSPoint(
             x: aim.x < area.midX ? area.minX : area.maxX - window.frame.width,
             y: aim.y < area.midY ? area.minY : area.maxY - window.frame.height
         )
     }
 
-    /// Glides to the corner the window is heading for. The motion is a critically damped
-    /// spring that starts at the throw's speed, so the release carries into the glide and the
-    /// window never overshoots its corner.
+    /// Glides to the corner the window is heading for when released at `velocity`.
     private func glide(throwVelocity velocity: CGVector) {
         guard let window else { return }
-        stopGlide()
-
         let aim = NSPoint(
             x: window.frame.midX + velocity.dx * Self.throwSeconds,
             y: window.frame.midY + velocity.dy * Self.throwSeconds
         )
         guard let target = restingOrigin(aimedAt: aim) else { return }
+        glide(to: target, startingAt: velocity)
+    }
+
+    /// Glides to `target`. The motion is a critically damped spring that starts at `velocity`,
+    /// so a throw's release carries into the glide and the window never overshoots its corner.
+    private func glide(to target: NSPoint, startingAt velocity: CGVector) {
+        guard let window else { return }
+        stopGlide()
+        glideTarget = target
 
         // Position relative to the target is (offset + rate * t) * e^(-stiffness * t).
         let offset = CGVector(dx: window.frame.minX - target.x, dy: window.frame.minY - target.y)
@@ -139,5 +175,6 @@ final class WindowCornerMode {
     private func stopGlide() {
         glideTimer?.invalidate()
         glideTimer = nil
+        glideTarget = nil
     }
 }

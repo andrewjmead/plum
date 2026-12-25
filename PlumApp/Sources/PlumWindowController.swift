@@ -711,6 +711,21 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
 
     // MARK: - Window Show / Hide (Bring to Front / Send to Back)
 
+    /// Whether the note window is on top of other apps' windows: showing, and either Plum is
+    /// the active app or Float Mode holds the window above them.
+    public var isOnTopPublisher: AnyPublisher<Bool, Never> {
+        guard let window else { return Just(false).eraseToAnyPublisher() }
+        let center = NotificationCenter.default
+        let appIsActive = center.publisher(for: NSApplication.didBecomeActiveNotification).map { _ in true }
+            .merge(with: center.publisher(for: NSApplication.didResignActiveNotification).map { _ in false })
+            .prepend(NSApp.isActive)
+        return window.publisher(for: \.isVisible)
+            .combineLatest(appIsActive, preferences.$isFloating)
+            .map { isVisible, isActive, isFloating in isVisible && (isActive || isFloating) }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
     public var isWindowVisibleAndFrontmost: Bool {
         guard let window else { return false }
         let recentlyActive = Date().timeIntervalSince(lastAppResignedAt) < 0.25
@@ -900,6 +915,12 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
 
     @objc private func menuActionCloseWindow() {
         sendToBack()
+    }
+
+    /// Moves the window to the next corner of its screen. Does nothing outside Corner Mode
+    /// or while the window is hidden.
+    public func rotateCorner(clockwise: Bool) {
+        cornerMode.rotate(clockwise: clockwise)
     }
 
     // MARK: - Floating Toggle

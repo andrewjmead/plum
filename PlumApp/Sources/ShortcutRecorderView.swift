@@ -80,8 +80,9 @@ public struct ResetToDefaultButton: View {
 /// - Matching continuous rounded focus ring around the shortcut field (never a square focus box)
 /// - Automatic cancel when clicking elsewhere, switching focus, leaving the window, or pressing Escape/Tab
 public struct ShortcutRecorderButton: View {
-    @Binding var combo: KeyCombo
-    let defaultCombo: KeyCombo
+    /// Nil when the action has no shortcut.
+    @Binding var combo: KeyCombo?
+    let defaultCombo: KeyCombo?
     @ObservedObject var coordinator: ShortcutRecorderCoordinator
 
     @State private var recorderID = UUID()
@@ -101,24 +102,35 @@ public struct ShortcutRecorderButton: View {
         defaultCombo: KeyCombo,
         coordinator: ShortcutRecorderCoordinator
     ) {
-        self._combo = combo
+        self._combo = Binding(
+            get: { combo.wrappedValue },
+            set: { combo.wrappedValue = $0 ?? defaultCombo }
+        )
         self.defaultCombo = defaultCombo
+        self.coordinator = coordinator
+    }
+
+    /// A recorder for an action that has no shortcut until the user records one.
+    public init(combo: Binding<KeyCombo?>, coordinator: ShortcutRecorderCoordinator) {
+        self._combo = combo
+        self.defaultCombo = nil
         self.coordinator = coordinator
     }
 
     public var body: some View {
         HStack(spacing: 6) {
             if combo != defaultCombo {
-                ResetToDefaultButton(help: "Reset to default (\(defaultCombo.displayString))") {
+                let help = defaultCombo.map { "Reset to default (\($0.displayString))" } ?? "Remove shortcut"
+                ResetToDefaultButton(help: help) {
                     stopRecording()
                     combo = defaultCombo
                 }
             }
 
             Button(action: toggleRecording) {
-                Text(isRecording ? "Press shortcut…" : combo.displayString)
+                Text(isRecording ? "Press shortcut…" : combo?.displayString ?? "Record Shortcut")
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(isRecording ? Color.accentColor : Color.primary)
+                    .foregroundStyle(isRecording ? Color.accentColor : combo == nil ? Color.secondary : Color.primary)
                     .frame(minWidth: 112)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)

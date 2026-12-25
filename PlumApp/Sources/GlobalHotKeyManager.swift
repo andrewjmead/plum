@@ -8,6 +8,8 @@ public final class GlobalHotKeyManager {
     public enum Action: UInt32, CaseIterable {
         case toggleWindow = 1
         case toggleFloating = 2
+        case rotateCornerClockwise = 3
+        case rotateCornerCounterclockwise = 4
     }
 
     private static let signature: OSType = 0x504C554D // 'PLUM'
@@ -32,10 +34,15 @@ public final class GlobalHotKeyManager {
         }
     }
 
-    public func register(combo: KeyCombo, for action: Action) {
+    /// Sets the shortcut for an action. Passing nil leaves the action without one.
+    public func register(combo: KeyCombo?, for action: Action) {
         registeredCombos[action] = combo
         guard !isSuspended else { return }
-        applyRegistration(combo: combo, for: action)
+        if let combo {
+            applyRegistration(combo: combo, for: action)
+        } else if let existing = hotKeyRefs.removeValue(forKey: action) {
+            UnregisterEventHotKey(existing)
+        }
     }
 
     /// Temporarily pauses global hotkeys (e.g., while recording a new shortcut in Settings).

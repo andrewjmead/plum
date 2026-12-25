@@ -118,6 +118,34 @@ public struct SettingsView: View {
                         coordinator: recorderCoordinator
                     )
                 }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Rotate Clockwise")
+                        Text("Move Plum to the next corner in Corner Mode")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    ShortcutRecorderButton(
+                        combo: $preferences.rotateCornerClockwiseHotkey,
+                        coordinator: recorderCoordinator
+                    )
+                }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Rotate Counterclockwise")
+                        Text("Move Plum to the previous corner in Corner Mode")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    ShortcutRecorderButton(
+                        combo: $preferences.rotateCornerCounterclockwiseHotkey,
+                        coordinator: recorderCoordinator
+                    )
+                }
             }
 
             Section("Appearance & Editor") {

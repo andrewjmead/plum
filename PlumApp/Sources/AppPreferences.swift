@@ -455,6 +455,8 @@ public final class AppPreferences: ObservableObject {
         static let checkGrammar = "plum.checkGrammar"
         static let toggleWindowHotkey = "plum.hotkey.toggleWindow"
         static let toggleFloatingHotkey = "plum.hotkey.toggleFloating"
+        static let rotateCornerClockwiseHotkey = "plum.hotkey.rotateCornerClockwise"
+        static let rotateCornerCounterclockwiseHotkey = "plum.hotkey.rotateCornerCounterclockwise"
         static let editorShortcuts = "plum.hotkey.editorShortcuts"
         static let windowFrame = "plum.windowFrame"
     }
@@ -620,6 +622,24 @@ public final class AppPreferences: ObservableObject {
         didSet { Self.saveCombo(toggleFloatingHotkey, forKey: Keys.toggleFloatingHotkey, defaults: defaults) }
     }
 
+    /// Global shortcuts that move the window to the next corner in Corner Mode. They have no
+    /// default: nil until the user records one.
+    @Published public var rotateCornerClockwiseHotkey: KeyCombo? {
+        didSet {
+            Self.saveCombo(rotateCornerClockwiseHotkey, forKey: Keys.rotateCornerClockwiseHotkey, defaults: defaults)
+        }
+    }
+
+    @Published public var rotateCornerCounterclockwiseHotkey: KeyCombo? {
+        didSet {
+            Self.saveCombo(
+                rotateCornerCounterclockwiseHotkey,
+                forKey: Keys.rotateCornerCounterclockwiseHotkey,
+                defaults: defaults
+            )
+        }
+    }
+
     @Published public var editorShortcuts: [EditorShortcutAction: KeyCombo] {
         didSet { saveEditorShortcuts() }
     }
@@ -663,6 +683,8 @@ public final class AppPreferences: ObservableObject {
         checkGrammar = Default.checkGrammar
         toggleWindowHotkey = .defaultToggleWindow
         toggleFloatingHotkey = .defaultToggleFloating
+        rotateCornerClockwiseHotkey = nil
+        rotateCornerCounterclockwiseHotkey = nil
         resetEditorShortcuts()
         if launchAtLogin {
             launchAtLogin = false
@@ -766,6 +788,11 @@ public final class AppPreferences: ObservableObject {
             ?? .defaultToggleWindow
         self.toggleFloatingHotkey = Self.loadCombo(forKey: Keys.toggleFloatingHotkey, defaults: defaults)
             ?? .defaultToggleFloating
+        self.rotateCornerClockwiseHotkey = Self.loadCombo(forKey: Keys.rotateCornerClockwiseHotkey, defaults: defaults)
+        self.rotateCornerCounterclockwiseHotkey = Self.loadCombo(
+            forKey: Keys.rotateCornerCounterclockwiseHotkey,
+            defaults: defaults
+        )
         self.editorShortcuts = Self.loadEditorShortcuts(defaults: defaults)
     }
 
@@ -804,9 +831,11 @@ public final class AppPreferences: ObservableObject {
         return result
     }
 
-    private static func saveCombo(_ combo: KeyCombo, forKey key: String, defaults: UserDefaults) {
-        if let data = try? JSONEncoder().encode(combo) {
+    private static func saveCombo(_ combo: KeyCombo?, forKey key: String, defaults: UserDefaults) {
+        if let combo, let data = try? JSONEncoder().encode(combo) {
             defaults.set(data, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
         }
     }
 
