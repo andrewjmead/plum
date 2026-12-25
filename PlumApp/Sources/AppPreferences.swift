@@ -614,19 +614,39 @@ public final class AppPreferences: ObservableObject {
         didSet { defaults.set(checkGrammar, forKey: Keys.checkGrammar) }
     }
 
-    @Published public var toggleWindowHotkey: KeyCombo {
-        didSet { Self.saveCombo(toggleWindowHotkey, forKey: Keys.toggleWindowHotkey, defaults: defaults) }
+    /// The global shortcuts. Each is nil once the user has removed it.
+    @Published public var toggleWindowHotkey: KeyCombo? {
+        didSet {
+            Self.saveCombo(
+                toggleWindowHotkey,
+                default: .defaultToggleWindow,
+                forKey: Keys.toggleWindowHotkey,
+                defaults: defaults
+            )
+        }
     }
 
-    @Published public var toggleFloatingHotkey: KeyCombo {
-        didSet { Self.saveCombo(toggleFloatingHotkey, forKey: Keys.toggleFloatingHotkey, defaults: defaults) }
+    @Published public var toggleFloatingHotkey: KeyCombo? {
+        didSet {
+            Self.saveCombo(
+                toggleFloatingHotkey,
+                default: .defaultToggleFloating,
+                forKey: Keys.toggleFloatingHotkey,
+                defaults: defaults
+            )
+        }
     }
 
     /// Global shortcuts that move the window to the next corner in Corner Mode. They have no
     /// default: nil until the user records one.
     @Published public var rotateCornerClockwiseHotkey: KeyCombo? {
         didSet {
-            Self.saveCombo(rotateCornerClockwiseHotkey, forKey: Keys.rotateCornerClockwiseHotkey, defaults: defaults)
+            Self.saveCombo(
+                rotateCornerClockwiseHotkey,
+                default: nil,
+                forKey: Keys.rotateCornerClockwiseHotkey,
+                defaults: defaults
+            )
         }
     }
 
@@ -634,25 +654,30 @@ public final class AppPreferences: ObservableObject {
         didSet {
             Self.saveCombo(
                 rotateCornerCounterclockwiseHotkey,
+                default: nil,
                 forKey: Keys.rotateCornerCounterclockwiseHotkey,
                 defaults: defaults
             )
         }
     }
 
-    @Published public var editorShortcuts: [EditorShortcutAction: KeyCombo] {
+    /// The in-app shortcuts the user has changed. A nil value is a shortcut they removed.
+    @Published public var editorShortcuts: [EditorShortcutAction: KeyCombo?] {
         didSet { saveEditorShortcuts() }
     }
 
-    public func combo(for action: EditorShortcutAction) -> KeyCombo {
+    /// The keys for an action, or nil when the user removed its shortcut.
+    public func combo(for action: EditorShortcutAction) -> KeyCombo? {
+        // The lookup is nil only for an action the user has not changed; a removed shortcut
+        // comes back as a stored nil and stays nil.
         editorShortcuts[action] ?? action.defaultCombo
     }
 
-    public func setCombo(_ combo: KeyCombo, for action: EditorShortcutAction) {
+    public func setCombo(_ combo: KeyCombo?, for action: EditorShortcutAction) {
         if combo == action.defaultCombo {
             editorShortcuts.removeValue(forKey: action)
         } else {
-            editorShortcuts[action] = combo
+            editorShortcuts.updateValue(combo, forKey: action)
         }
     }
 
@@ -697,7 +722,7 @@ public final class AppPreferences: ObservableObject {
 
     public func matchingEditorAction(for event: NSEvent) -> EditorShortcutAction? {
         for action in EditorShortcutAction.allCases {
-            if combo(for: action).matches(event) {
+            if combo(for: action)?.matches(event) == true {
                 return action
             }
         }
@@ -784,13 +809,24 @@ public final class AppPreferences: ObservableObject {
         self.checkSpelling = Self.bool(forKey: Keys.checkSpelling, in: defaults) ?? Default.checkSpelling
         self.checkGrammar = Self.bool(forKey: Keys.checkGrammar, in: defaults) ?? Default.checkGrammar
 
-        self.toggleWindowHotkey = Self.loadCombo(forKey: Keys.toggleWindowHotkey, defaults: defaults)
-            ?? .defaultToggleWindow
-        self.toggleFloatingHotkey = Self.loadCombo(forKey: Keys.toggleFloatingHotkey, defaults: defaults)
-            ?? .defaultToggleFloating
-        self.rotateCornerClockwiseHotkey = Self.loadCombo(forKey: Keys.rotateCornerClockwiseHotkey, defaults: defaults)
+        self.toggleWindowHotkey = Self.loadCombo(
+            forKey: Keys.toggleWindowHotkey,
+            default: .defaultToggleWindow,
+            defaults: defaults
+        )
+        self.toggleFloatingHotkey = Self.loadCombo(
+            forKey: Keys.toggleFloatingHotkey,
+            default: .defaultToggleFloating,
+            defaults: defaults
+        )
+        self.rotateCornerClockwiseHotkey = Self.loadCombo(
+            forKey: Keys.rotateCornerClockwiseHotkey,
+            default: nil,
+            defaults: defaults
+        )
         self.rotateCornerCounterclockwiseHotkey = Self.loadCombo(
             forKey: Keys.rotateCornerCounterclockwiseHotkey,
+            default: nil,
             defaults: defaults
         )
         self.editorShortcuts = Self.loadEditorShortcuts(defaults: defaults)
@@ -808,39 +844,52 @@ public final class AppPreferences: ObservableObject {
     }
 
     private func saveEditorShortcuts() {
-        var rawDict: [String: KeyCombo] = [:]
+        var rawDict: [String: KeyCombo?] = [:]
         for (action, combo) in editorShortcuts {
-            rawDict[action.rawValue] = combo
+            rawDict.updateValue(combo, forKey: action.rawValue)
         }
         if let data = try? JSONEncoder().encode(rawDict) {
             defaults.set(data, forKey: Keys.editorShortcuts)
         }
     }
 
-    private static func loadEditorShortcuts(defaults: UserDefaults) -> [EditorShortcutAction: KeyCombo] {
+    private static func loadEditorShortcuts(defaults: UserDefaults) -> [EditorShortcutAction: KeyCombo?] {
         guard let data = defaults.data(forKey: Keys.editorShortcuts),
-              let rawDict = try? JSONDecoder().decode([String: KeyCombo].self, from: data) else {
+              let rawDict = try? JSONDecoder().decode([String: KeyCombo?].self, from: data) else {
             return [:]
         }
-        var result: [EditorShortcutAction: KeyCombo] = [:]
+        var result: [EditorShortcutAction: KeyCombo?] = [:]
         for (key, combo) in rawDict {
             if let action = EditorShortcutAction(rawValue: key), combo != action.defaultCombo {
-                result[action] = combo
+                result.updateValue(combo, forKey: action)
             }
         }
         return result
     }
 
-    private static func saveCombo(_ combo: KeyCombo?, forKey key: String, defaults: UserDefaults) {
-        if let combo, let data = try? JSONEncoder().encode(combo) {
+    /// Stores a global shortcut. Nothing is stored for the default, and an empty value records
+    /// that the user removed a shortcut that has one.
+    private static func saveCombo(
+        _ combo: KeyCombo?,
+        default defaultCombo: KeyCombo?,
+        forKey key: String,
+        defaults: UserDefaults
+    ) {
+        if combo == defaultCombo {
+            defaults.removeObject(forKey: key)
+        } else if let combo, let data = try? JSONEncoder().encode(combo) {
             defaults.set(data, forKey: key)
         } else {
-            defaults.removeObject(forKey: key)
+            defaults.set(Data(), forKey: key)
         }
     }
 
-    private static func loadCombo(forKey key: String, defaults: UserDefaults) -> KeyCombo? {
-        guard let data = defaults.data(forKey: key) else { return nil }
+    private static func loadCombo(
+        forKey key: String,
+        default defaultCombo: KeyCombo?,
+        defaults: UserDefaults
+    ) -> KeyCombo? {
+        guard let data = defaults.data(forKey: key) else { return defaultCombo }
         return try? JSONDecoder().decode(KeyCombo.self, from: data)
     }
 }

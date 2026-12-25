@@ -95,6 +95,8 @@ When you build the companion iOS app later, add `Packages/PlumCore` as a local S
 | Hide Window | `⌘W` |
 | Settings | `⌘,` |
 
+Every shortcut listed in Settings can be changed, reset, or removed. To remove one, hover its field and click the ×, or click the field and press Delete.
+
 ## License
 
 Plum is released under the [MIT License](LICENSE).

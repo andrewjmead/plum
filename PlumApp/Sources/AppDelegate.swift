@@ -147,7 +147,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Installs standard App / Edit / Format menus synced with the user's custom editor shortcuts.
-    private func installMainMenu(shortcuts: [EditorShortcutAction: KeyCombo]? = nil) {
+    private func installMainMenu(shortcuts: [EditorShortcutAction: KeyCombo?]? = nil) {
         let activeShortcuts = shortcuts ?? preferences.editorShortcuts
         let mainMenu = NSMenu()
 
@@ -195,11 +195,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         title: String,
         action: Selector,
         shortcut: EditorShortcutAction,
-        map: [EditorShortcutAction: KeyCombo]
+        map: [EditorShortcutAction: KeyCombo?]
     ) -> NSMenuItem {
-        let combo = map[shortcut] ?? shortcut.defaultCombo
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: combo.menuKeyEquivalent)
-        item.keyEquivalentModifierMask = combo.modifierFlags
+        // Nil for a shortcut the user removed: the item then has no keys.
+        let combo: KeyCombo? = map[shortcut] ?? shortcut.defaultCombo
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: combo?.menuKeyEquivalent ?? "")
+        if let combo {
+            item.keyEquivalentModifierMask = combo.modifierFlags
+        }
         return item
     }
 

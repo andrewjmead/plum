@@ -75,6 +75,8 @@ public struct ResetToDefaultButton: View {
 }
 
 /// Interactive macOS hotkey recorder control with:
+/// - A remove button inside the field while the pointer is over it, and Delete while recording,
+///   so any shortcut can be left without keys
 /// - Reset button placed to the LEFT of the input so all shortcut fields stay strictly right-aligned
 /// - Properly sized circular 24×24 reset target with matching circular focus ring
 /// - Matching continuous rounded focus ring around the shortcut field (never a square focus box)
@@ -97,31 +99,21 @@ public struct ShortcutRecorderButton: View {
         coordinator.activeRecorderID == recorderID
     }
 
+    /// `defaultCombo` is nil for an action that has no shortcut until the user records one.
     public init(
-        combo: Binding<KeyCombo>,
-        defaultCombo: KeyCombo,
+        combo: Binding<KeyCombo?>,
+        defaultCombo: KeyCombo?,
         coordinator: ShortcutRecorderCoordinator
     ) {
-        self._combo = Binding(
-            get: { combo.wrappedValue },
-            set: { combo.wrappedValue = $0 ?? defaultCombo }
-        )
-        self.defaultCombo = defaultCombo
-        self.coordinator = coordinator
-    }
-
-    /// A recorder for an action that has no shortcut until the user records one.
-    public init(combo: Binding<KeyCombo?>, coordinator: ShortcutRecorderCoordinator) {
         self._combo = combo
-        self.defaultCombo = nil
+        self.defaultCombo = defaultCombo
         self.coordinator = coordinator
     }
 
     public var body: some View {
         HStack(spacing: 6) {
-            if combo != defaultCombo {
-                let help = defaultCombo.map { "Reset to default (\($0.displayString))" } ?? "Remove shortcut"
-                ResetToDefaultButton(help: help) {
+            if let defaultCombo, combo != defaultCombo {
+                ResetToDefaultButton(help: "Reset to default (\(defaultCombo.displayString))") {
                     stopRecording()
                     combo = defaultCombo
                 }
@@ -158,6 +150,26 @@ public struct ShortcutRecorderButton: View {
             .buttonStyle(.plain)
             .focusEffectDisabled()
             .focused($isRecorderFocused)
+            .help("Click to record a shortcut. Press Delete while recording to remove it.")
+            .overlay(alignment: .trailing) {
+                if combo != nil, isHovered, !isRecording {
+                    Button {
+                        combo = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.secondary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .padding(.trailing, 3)
+                    .help("Remove shortcut")
+                    .accessibilityLabel("Remove shortcut")
+                }
+            }
+            // Outside the overlay, so the pointer over the remove button still counts.
             .onHover { hovering in
                 isHovered = hovering
             }
@@ -198,6 +210,13 @@ public struct ShortcutRecorderButton: View {
             }
 
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            // Delete on its own removes the shortcut. With a modifier it is recorded like any key.
+            if flags.isEmpty, event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete) {
+                combo = nil
+                stopRecording()
+                return nil
+            }
+
             let carbonMods = KeyCombo.carbonModifiers(from: flags)
             let isFunctionKey = Self.isFunctionKeyCode(UInt32(event.keyCode))
 

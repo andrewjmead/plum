@@ -129,6 +129,7 @@ public struct SettingsView: View {
                     Spacer()
                     ShortcutRecorderButton(
                         combo: $preferences.rotateCornerClockwiseHotkey,
+                        defaultCombo: nil,
                         coordinator: recorderCoordinator
                     )
                 }
@@ -143,6 +144,7 @@ public struct SettingsView: View {
                     Spacer()
                     ShortcutRecorderButton(
                         combo: $preferences.rotateCornerCounterclockwiseHotkey,
+                        defaultCombo: nil,
                         coordinator: recorderCoordinator
                     )
                 }

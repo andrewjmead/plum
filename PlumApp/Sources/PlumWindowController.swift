@@ -806,9 +806,11 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         let floatItem = NSMenuItem(
             title: "Float Mode",
             action: #selector(menuActionToggleFloating),
-            keyEquivalent: floatCombo.menuKeyEquivalent
+            keyEquivalent: floatCombo?.menuKeyEquivalent ?? ""
         )
-        floatItem.keyEquivalentModifierMask = floatCombo.modifierFlags
+        if let floatCombo {
+            floatItem.keyEquivalentModifierMask = floatCombo.modifierFlags
+        }
         floatItem.target = self
         floatItem.state = preferences.isFloating ? .on : .off
         floatItem.image = NSImage(
@@ -876,8 +878,14 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
     /// A "..." menu item for a note action, titled and keyed as the action is in Settings.
     private func noteMenuItem(for shortcut: EditorShortcutAction, symbol: String, action: Selector) -> NSMenuItem {
         let combo = preferences.combo(for: shortcut)
-        let item = NSMenuItem(title: shortcut.displayName, action: action, keyEquivalent: combo.menuKeyEquivalent)
-        item.keyEquivalentModifierMask = combo.modifierFlags
+        let item = NSMenuItem(
+            title: shortcut.displayName,
+            action: action,
+            keyEquivalent: combo?.menuKeyEquivalent ?? ""
+        )
+        if let combo {
+            item.keyEquivalentModifierMask = combo.modifierFlags
+        }
         item.target = self
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: shortcut.displayName)
         return item
