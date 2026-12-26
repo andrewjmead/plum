@@ -520,9 +520,31 @@ public final class SettingsWindowController: NSWindowController {
                 window.setFrameOrigin(screen.visibleFrame.origin)
             }
             window.center()
+            scrollToTop()
         }
         window.level = .floating
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Settings also opens at its first section every time, however far down it was left.
+    private func scrollToTop() {
+        guard let scrollView = window?.contentView.flatMap(Self.firstScrollView(in:)),
+              let document = scrollView.documentView else { return }
+        let clipView = scrollView.contentView
+        let top = document.isFlipped
+            ? -clipView.contentInsets.top
+            : document.frame.maxY - clipView.bounds.height + clipView.contentInsets.top
+        clipView.scroll(to: NSPoint(x: clipView.bounds.minX, y: top))
+        scrollView.reflectScrolledClipView(clipView)
+    }
+
+    /// The scroll view SwiftUI puts the settings form in.
+    private static func firstScrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView { return scrollView }
+        for subview in view.subviews {
+            if let found = firstScrollView(in: subview) { return found }
+        }
+        return nil
     }
 }
