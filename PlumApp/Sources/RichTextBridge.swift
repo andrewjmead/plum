@@ -18,7 +18,8 @@ extension NSAttributedString.Key {
     public static let plumStyleFlags = NSAttributedString.Key("com.grabplum.styleFlags")
 }
 
-/// How note text is set: its typeface, its sizes, and the space between lines and paragraphs.
+/// How note text is set: its typeface, its sizes, the space between lines and paragraphs, and
+/// which styles take the note's accent color.
 public struct EditorTypography: Equatable {
     public var fontChoice: FontChoice
     public var fontSize: CGFloat
@@ -29,6 +30,9 @@ public struct EditorTypography: Equatable {
     public var paragraphSpacing: CGFloat
     /// Space after a heading, in points.
     public var headingSpacing: CGFloat
+    /// Whether headings, and bold text outside a heading, take the note's accent color.
+    public var tintHeadings: Bool
+    public var tintBoldText: Bool
 
     public init(
         fontChoice: FontChoice,
@@ -36,7 +40,9 @@ public struct EditorTypography: Equatable {
         headingFontSize: CGFloat,
         lineSpacing: CGFloat,
         paragraphSpacing: CGFloat,
-        headingSpacing: CGFloat
+        headingSpacing: CGFloat,
+        tintHeadings: Bool,
+        tintBoldText: Bool
     ) {
         self.fontChoice = fontChoice
         self.fontSize = fontSize
@@ -44,11 +50,13 @@ public struct EditorTypography: Equatable {
         self.lineSpacing = lineSpacing
         self.paragraphSpacing = paragraphSpacing
         self.headingSpacing = headingSpacing
+        self.tintHeadings = tintHeadings
+        self.tintBoldText = tintBoldText
     }
 }
 
 /// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
-/// with crisp body headings and note-accent-tinted bold & link spans.
+/// with links, and the headings and bold text Settings asks for, tinted in the note's accent.
 public enum RichTextBridge {
     /// A heading keeps its own tight line spacing, and its own space below it.
     public static func paragraphStyle(isHeading: Bool, typography: EditorTypography) -> NSParagraphStyle {
@@ -85,11 +93,12 @@ public enum RichTextBridge {
             font = typography.fontChoice.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
         }
 
-        // Headings render in crisp dark/light body ink; inline bold & links tint in the note's rich accent.
+        // A heading follows the heading setting alone, so bold inside one does not change its color.
+        let isTinted = isHeading ? typography.tintHeadings : isBold && typography.tintBoldText
         let foreground: NSColor
         if link != nil && !(link?.isEmpty ?? true) {
             foreground = colors.linkText.nsColor
-        } else if isBold && !isHeading {
+        } else if isTinted {
             foreground = colors.accentText.nsColor
         } else {
             foreground = colors.bodyText.nsColor

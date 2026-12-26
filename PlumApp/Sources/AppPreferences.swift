@@ -194,7 +194,7 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
         switch self {
         case .previousNote: return "Previous Note"
         case .nextNote: return "Next Note"
-        case .bold: return "Bold (Accent Tinted)"
+        case .bold: return "Bold"
         case .italic: return "Italic"
         case .underline: return "Underline"
         case .heading: return "Heading"
@@ -442,6 +442,8 @@ public final class AppPreferences: ObservableObject {
         static let lineSpacing = "plum.lineSpacing"
         static let paragraphSpacing = "plum.paragraphSpacing"
         static let headingSpacing = "plum.headingSpacing"
+        static let tintHeadings = "plum.tintHeadings"
+        static let tintBoldText = "plum.tintBoldText"
         /// Stored under its first name, from when bullets were the only smart list.
         static let smartLists = "plum.smartBullets"
         static let showScrollFade = "plum.showScrollFade"
@@ -474,6 +476,8 @@ public final class AppPreferences: ObservableObject {
         public static let lineSpacing: Double = 4.2
         public static let paragraphSpacing: Double = 1.5
         public static let headingSpacing: Double = 8
+        public static let tintHeadings = true
+        public static let tintBoldText = false
         public static let smartLists = true
         public static let showScrollFade = true
         public static let virtualSpace = VirtualSpace.none
@@ -547,6 +551,16 @@ public final class AppPreferences: ObservableObject {
         didSet { defaults.set(headingSpacing, forKey: Keys.headingSpacing) }
     }
 
+    /// Whether headings take the note's accent color.
+    @Published public var tintHeadings: Bool {
+        didSet { defaults.set(tintHeadings, forKey: Keys.tintHeadings) }
+    }
+
+    /// Whether bold text outside a heading takes the note's accent color.
+    @Published public var tintBoldText: Bool {
+        didSet { defaults.set(tintBoldText, forKey: Keys.tintBoldText) }
+    }
+
     public var typography: EditorTypography {
         EditorTypography(
             fontChoice: fontChoice,
@@ -554,7 +568,9 @@ public final class AppPreferences: ObservableObject {
             headingFontSize: CGFloat(headingFontSize),
             lineSpacing: CGFloat(lineSpacing),
             paragraphSpacing: CGFloat(paragraphSpacing),
-            headingSpacing: CGFloat(headingSpacing)
+            headingSpacing: CGFloat(headingSpacing),
+            tintHeadings: tintHeadings,
+            tintBoldText: tintBoldText
         )
     }
 
@@ -562,15 +578,20 @@ public final class AppPreferences: ObservableObject {
     /// because a `@Published` property still holds its old value when it announces a change.
     public var typographyPublisher: AnyPublisher<EditorTypography, Never> {
         Publishers.CombineLatest3($fontChoice, $fontSize, $headingFontSize)
-            .combineLatest(Publishers.CombineLatest3($lineSpacing, $paragraphSpacing, $headingSpacing))
-            .map { fonts, spacing in
+            .combineLatest(
+                Publishers.CombineLatest3($lineSpacing, $paragraphSpacing, $headingSpacing),
+                Publishers.CombineLatest($tintHeadings, $tintBoldText)
+            )
+            .map { fonts, spacing, tints in
                 EditorTypography(
                     fontChoice: fonts.0,
                     fontSize: CGFloat(fonts.1),
                     headingFontSize: CGFloat(fonts.2),
                     lineSpacing: CGFloat(spacing.0),
                     paragraphSpacing: CGFloat(spacing.1),
-                    headingSpacing: CGFloat(spacing.2)
+                    headingSpacing: CGFloat(spacing.2),
+                    tintHeadings: tints.0,
+                    tintBoldText: tints.1
                 )
             }
             .removeDuplicates()
@@ -698,6 +719,8 @@ public final class AppPreferences: ObservableObject {
         lineSpacing = Default.lineSpacing
         paragraphSpacing = Default.paragraphSpacing
         headingSpacing = Default.headingSpacing
+        tintHeadings = Default.tintHeadings
+        tintBoldText = Default.tintBoldText
         smartLists = Default.smartLists
         showScrollFade = Default.showScrollFade
         virtualSpace = Default.virtualSpace
@@ -791,6 +814,8 @@ public final class AppPreferences: ObservableObject {
         self.lineSpacing = Self.spacing(forKey: Keys.lineSpacing, in: defaults) ?? Default.lineSpacing
         self.paragraphSpacing = Self.spacing(forKey: Keys.paragraphSpacing, in: defaults) ?? Default.paragraphSpacing
         self.headingSpacing = Self.spacing(forKey: Keys.headingSpacing, in: defaults) ?? Default.headingSpacing
+        self.tintHeadings = Self.bool(forKey: Keys.tintHeadings, in: defaults) ?? Default.tintHeadings
+        self.tintBoldText = Self.bool(forKey: Keys.tintBoldText, in: defaults) ?? Default.tintBoldText
 
         self.smartLists = Self.bool(forKey: Keys.smartLists, in: defaults) ?? Default.smartLists
         self.showScrollFade = Self.bool(forKey: Keys.showScrollFade, in: defaults) ?? Default.showScrollFade

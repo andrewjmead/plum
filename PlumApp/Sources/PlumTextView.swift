@@ -15,7 +15,7 @@ public protocol PlumTextViewCommandDelegate: AnyObject {
 }
 
 /// Fast, native AppKit rich-text editor tuned for Plum's 7 colored notes.
-/// Keeps all formatting semantic so bold/headings always tint in the active note's palette
+/// Keeps all formatting semantic so tinted headings and bold text follow the active note's palette
 /// and adapt instantaneously to Light/Dark mode and font size changes.
 public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStorageDelegate {
     public let slotIndex: Int

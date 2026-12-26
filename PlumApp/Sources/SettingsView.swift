@@ -218,6 +218,24 @@ public struct SettingsView: View {
                     defaultValue: AppPreferences.Default.headingSpacing
                 )
 
+                Toggle(isOn: $preferences.tintHeadings) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tint Headings")
+                        Text("Show headings in each note's color")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle(isOn: $preferences.tintBoldText) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tint Bold Text")
+                        Text("Show bold text in each note's color")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Toggle(isOn: $preferences.showScrollFade) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Scroll Edge Fade")
