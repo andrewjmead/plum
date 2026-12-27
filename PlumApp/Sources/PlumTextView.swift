@@ -811,7 +811,20 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
                 }
             }
         }
+        dropLinkLookFromTypingAttributes()
         super.insertText(insertString, replacementRange: replacementRange)
+    }
+
+    /// AppKit ends a link at its last character, but text typed there would still take the
+    /// link's color and underline from the typing attributes. This returns them to the plain
+    /// look of the styles being typed.
+    private func dropLinkLookFromTypingAttributes() {
+        let attrs = typingAttributes
+        let styles = RichTextBridge.extractStyles(from: attrs)
+        guard RichTextBridge.extractLink(from: attrs) == nil,
+              attrs[.underlineStyle] != nil,
+              !styles.contains(.underline) else { return }
+        typingAttributes = RichTextBridge.attributes(for: styles, colors: themeColors, typography: typography)
     }
 
     public override func insertNewline(_ sender: Any?) {
