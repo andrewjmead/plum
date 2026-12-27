@@ -179,9 +179,9 @@ public enum RichTextBridge {
             attrs[.kern] = -0.05
         }
 
-        if !styles.isEmpty {
-            attrs[.plumStyleFlags] = styles.rawValue
-        }
+        // Always present, even when empty: text without it came from another app, and its styles
+        // are then guessed from its font. Plain text in the Monospace font must not read as code.
+        attrs[.plumStyleFlags] = styles.rawValue
 
         if styles.contains(.underline) || (link != nil && !(link?.isEmpty ?? true)) {
             attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
