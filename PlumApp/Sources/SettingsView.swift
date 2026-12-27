@@ -72,7 +72,7 @@ public struct SettingsView: View {
                 Toggle(isOn: $preferences.cornerMode) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Corner Mode")
-                        Text("Keep Plum in a corner of the screen. Throw the window toward another corner to move it there")
+                        Text("Keep Plum in a corner of the screen. Throw the window toward another corner to move it there, or off the nearest edge to hide it")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

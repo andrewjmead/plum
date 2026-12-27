@@ -382,6 +382,7 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         let panel = PlumPanel(contentRect: initialRect)
         cornerMode = WindowCornerMode(window: panel)
         super.init(window: panel)
+        cornerMode.onThrownOff = { [weak self] in self?.sendToBack() }
         for strip in [topDragStrip, bottomDragStrip] {
             strip.cornerMode = cornerMode
             strip.onDoubleClick = { [weak self] in self?.sendToBack() }

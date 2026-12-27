@@ -2,7 +2,8 @@ import AppKit
 
 /// Corner mode keeps the note window resting in a corner of the screen, as macOS's Picture in
 /// Picture window does. Dragging a strip and letting go sends the window to the corner it was
-/// thrown toward, or to the nearest one when it is dropped at rest.
+/// thrown toward, or to the nearest one when it is dropped at rest. A window thrown off the
+/// nearest edge of the screen is hidden instead.
 ///
 /// macOS has no public way to give a window this behaviour, so this class follows the mouse
 /// itself. That is also what keeps the system's edge tiling out of the drag, and it is the only
@@ -20,6 +21,12 @@ final class WindowCornerMode {
     /// Mouse movement older than this, in seconds before release, does not count toward the
     /// throw, so a window held still and then dropped is not thrown.
     private static let throwWindow = 0.08
+    /// How long a window thrown off the screen keeps flying and fading before it is hidden.
+    private static let flyOffSeconds = 0.18
+
+    /// Hides the window. Called when it has been thrown off the screen and has flown out of
+    /// sight, back in its corner and still invisible.
+    var onThrownOff: (() -> Void)?
 
     private weak var window: NSWindow?
     private var glideTimer: Timer?
@@ -53,6 +60,7 @@ final class WindowCornerMode {
         let mouseStart = NSEvent.mouseLocation
         let originStart = window.frame.origin
         var samples = [(time: mouseDown.timestamp, mouse: mouseStart)]
+        var pushes: [(time: TimeInterval, delta: CGVector)] = []
         var releasedAt = mouseDown.timestamp
 
         while let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
@@ -66,6 +74,9 @@ final class WindowCornerMode {
                 y: originStart.y + mouse.y - mouseStart.y
             ))
             samples.append((event.timestamp, mouse))
+            // What the mouse itself did, which goes on being reported while the pointer is held
+            // back by the edge of the screen. Its y runs downward.
+            pushes.append((event.timestamp, CGVector(dx: event.deltaX, dy: -event.deltaY)))
         }
 
         let recent = samples.filter { releasedAt - $0.time < Self.throwWindow }
@@ -74,7 +85,73 @@ final class WindowCornerMode {
             let seconds = last.time - first.time
             velocity = CGVector(dx: (last.mouse.x - first.mouse.x) / seconds, dy: (last.mouse.y - first.mouse.y) / seconds)
         }
-        glide(throwVelocity: velocity)
+
+        // A throw at an edge soon has the pointer against it, where the pointer stops but the
+        // hand does not. Only the hand's speed can tell that throw from a drop.
+        var push = CGVector.zero
+        let recentPushes = pushes.filter { releasedAt - $0.time < Self.throwWindow }
+        if let first = recentPushes.first, let last = recentPushes.last, last.time - first.time > 0.01 {
+            let seconds = last.time - first.time
+            let moved = recentPushes.dropFirst().reduce(CGVector.zero) { CGVector(dx: $0.dx + $1.delta.dx, dy: $0.dy + $1.delta.dy) }
+            push = CGVector(dx: moved.dx / seconds, dy: moved.dy / seconds)
+        }
+        let thrown = hypot(push.dx, push.dy) > hypot(velocity.dx, velocity.dy) ? push : velocity
+
+        if isThrownOff(at: thrown) {
+            flyOff(at: thrown)
+        } else {
+            glide(throwVelocity: velocity)
+        }
+    }
+
+    /// Whether a release at `velocity` throws the window off the screen: its centre is headed
+    /// past the edge of every screen, through an edge of the half of the screen it is in. A
+    /// hard throw from the far side is on its way to a corner, however fast it is.
+    private func isThrownOff(at velocity: CGVector) -> Bool {
+        guard let window, velocity != .zero else { return false }
+        let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        let aim = NSPoint(x: center.x + velocity.dx * Self.throwSeconds, y: center.y + velocity.dy * Self.throwSeconds)
+        guard !NSScreen.screens.contains(where: { $0.frame.contains(aim) }),
+              let screen = (NSScreen.screens.first { $0.frame.contains(center) } ?? window.screen)?.frame
+        else { return false }
+        if aim.x >= screen.maxX, center.x < screen.midX { return false }
+        if aim.x < screen.minX, center.x > screen.midX { return false }
+        if aim.y >= screen.maxY, center.y < screen.midY { return false }
+        if aim.y < screen.minY, center.y > screen.midY { return false }
+        return true
+    }
+
+    /// Lets the window fly on at `velocity`, fading out, then hides it.
+    private func flyOff(at velocity: CGVector) {
+        guard let window else { return }
+        stopGlide()
+        let start = window.frame.origin
+        // The corner it left from, which is where it is shown next.
+        let rest = restingOrigin(aimedAt: NSPoint(x: window.frame.midX, y: window.frame.midY))
+        let began = ProcessInfo.processInfo.systemUptime
+
+        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window else { return }
+                let t = ProcessInfo.processInfo.systemUptime - began
+                if t < Self.flyOffSeconds {
+                    window.setFrameOrigin(NSPoint(
+                        x: (start.x + velocity.dx * t).rounded(),
+                        y: (start.y + velocity.dy * t).rounded()
+                    ))
+                    window.alphaValue = 1 - t / Self.flyOffSeconds
+                } else {
+                    window.alphaValue = 0
+                    if let rest {
+                        window.setFrameOrigin(rest)
+                    }
+                    self.onThrownOff?()
+                    self.stopGlide()
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        glideTimer = timer
     }
 
     /// Returns the window to its corner, for when its size or the screen has changed.
@@ -176,5 +253,7 @@ final class WindowCornerMode {
         glideTimer?.invalidate()
         glideTimer = nil
         glideTarget = nil
+        // A flight off the screen that was cut short leaves the window part faded.
+        window?.alphaValue = 1
     }
 }
