@@ -470,12 +470,16 @@ public final class AppPreferences: ObservableObject {
         public static let appearanceMode = AppearanceMode.system
         public static let interfaceSize = InterfaceSize.normal
         public static let fontChoice = FontChoice.system
-        public static let fontSize: Double = 14.5
-        /// Headings start at 1.52 times the body size.
-        public static let headingFontSize: Double = headingFontSize(forBody: fontSize)
-        public static let lineSpacing: Double = 4.2
-        public static let paragraphSpacing: Double = 1.5
-        public static let headingSpacing: Double = 8
+        public static let fontSize: Double = 14
+        public static let headingFontSize: Double = 18
+        /// The three spacings are set against the body size. With the system font, 4 pt
+        /// between lines makes each line 21 pt, one and a half times the type size.
+        public static let lineSpacing: Double = 4
+        /// Half the body size, and a third of a line.
+        public static let paragraphSpacing: Double = 7
+        /// Less than the gap between paragraphs, so a heading sits nearer the text it
+        /// introduces than the text before it.
+        public static let headingSpacing: Double = 4
         public static let tintHeadings = true
         public static let tintBoldText = false
         public static let smartLists = true
@@ -486,10 +490,6 @@ public final class AppPreferences: ObservableObject {
         public static let escapeHidesWindow = true
         public static let checkSpelling = true
         public static let checkGrammar = true
-
-        static func headingFontSize(forBody fontSize: Double) -> Double {
-            (fontSize * 1.52).rounded()
-        }
     }
 
     private let defaults: UserDefaults
@@ -797,19 +797,12 @@ public final class AppPreferences: ObservableObject {
             ?? Default.fontChoice
 
         let storedSize = defaults.double(forKey: Keys.fontSize)
-        let fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : Default.fontSize
-        self.fontSize = fontSize
+        self.fontSize = (storedSize >= 11 && storedSize <= 26) ? storedSize : Default.fontSize
 
         let storedHeadingSize = defaults.double(forKey: Keys.headingFontSize)
-        if storedHeadingSize >= 11 && storedHeadingSize <= 40 {
-            self.headingFontSize = storedHeadingSize
-        } else {
-            // Headings used to be 1.52 times the body size. A Mac without the setting starts
-            // from that size, saved here so that a later change to the body leaves it alone.
-            let derived = Default.headingFontSize(forBody: fontSize)
-            self.headingFontSize = derived
-            defaults.set(derived, forKey: Keys.headingFontSize)
-        }
+        self.headingFontSize = (storedHeadingSize >= 11 && storedHeadingSize <= 40)
+            ? storedHeadingSize
+            : Default.headingFontSize
 
         self.lineSpacing = Self.spacing(forKey: Keys.lineSpacing, in: defaults) ?? Default.lineSpacing
         self.paragraphSpacing = Self.spacing(forKey: Keys.paragraphSpacing, in: defaults) ?? Default.paragraphSpacing
