@@ -4,7 +4,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
 
 ## Highlights
 
-- **Menu Bar Only (No Dock Icon):** Runs purely as a menu bar utility (`LSUIElement = true`) while opening a real, moveable, resizable standalone window — never pinned awkwardly to the menu bar.
+- **Menu Bar Only (No Dock Icon):** Runs purely as a menu bar utility (`LSUIElement = true`) while opening a real, moveable, resizable standalone window — never pinned awkwardly to the menu bar. Double-click the window's top or bottom edge to hide it.
 - **Two Global Keyboard Shortcuts (Customizable in Settings):**
   - **Bring to Front / Send to Back:** `⌃⌥Space` (default) — pops Plum to the front on your active Space, or hides it and returns focus straight back to your previous app.
   - **Float Mode (Always on Top):** `⌃⌥F` (default, plus `⌘⇧F` when focused) — keeps Plum above all other windows, or lets it go back among them.
@@ -92,7 +92,7 @@ When you build the companion iOS app later, add `Packages/PlumCore` as a local S
 | Heading / Strikethrough / Inline Code | `⌘⇧H` / `⌘⇧X` / `⌘⇧K` |
 | Add or Edit Link | `⌘K` |
 | Paste Plain Text | `⌘⇧V` |
-| Hide Window | `⌘W` |
+| Hide Window | `⌘W` (or double-click the window's top or bottom edge) |
 | Settings | `⌘,` |
 
 Every shortcut listed in Settings can be changed, reset, or removed. To remove one, hover its field and click the ×, or click the field and press Delete.

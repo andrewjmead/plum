@@ -4,15 +4,19 @@ import Foundation
 import PlumCore
 
 /// Top drag strip — the sole region used to move the standalone Plum window so dragging
-/// near the bottom dock or editor text never accidentally moves the window.
+/// near the bottom dock or editor text never accidentally moves the window. A double-click
+/// on it hides the window.
 final class WindowDragStripView: NSView {
     /// Moves the window itself while corner mode is on; otherwise the system does.
     weak var cornerMode: WindowCornerMode?
+    var onDoubleClick: (() -> Void)?
 
     override var mouseDownCanMoveWindow: Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        if let cornerMode, cornerMode.isEnabled {
+        if event.clickCount == 2 {
+            onDoubleClick?()
+        } else if let cornerMode, cornerMode.isEnabled {
             cornerMode.trackDrag(from: event)
         } else {
             window?.performDrag(with: event)
@@ -378,8 +382,10 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
         let panel = PlumPanel(contentRect: initialRect)
         cornerMode = WindowCornerMode(window: panel)
         super.init(window: panel)
-        topDragStrip.cornerMode = cornerMode
-        bottomDragStrip.cornerMode = cornerMode
+        for strip in [topDragStrip, bottomDragStrip] {
+            strip.cornerMode = cornerMode
+            strip.onDoubleClick = { [weak self] in self?.sendToBack() }
+        }
 
         panel.delegate = self
         setupContentHierarchy(in: panel)
