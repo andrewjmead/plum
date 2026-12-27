@@ -497,29 +497,15 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             makeHeading = !isAllHeading
 
             guard shouldChangeText(in: lines, replacementString: nil) else { return }
-            var updates: [(NSRange, TextStyleFlags, String?)] = []
-            for lineText in lineTexts {
-                storage.enumerateAttributes(in: lineText, options: []) { attrs, subRange, _ in
-                    var styles = RichTextBridge.extractStyles(from: attrs)
-                    if makeHeading {
-                        styles.insert(.heading)
-                        styles.remove(.code)
-                    } else {
-                        styles.remove(.heading)
-                    }
-                    updates.append((subRange, styles, RichTextBridge.extractLink(from: attrs)))
-                }
-            }
-
             storage.beginEditing()
-            for (subRange, styles, link) in updates {
-                let newAttrs = RichTextBridge.attributes(
-                    for: styles,
-                    link: link,
+            for lineText in lineTexts {
+                RichTextBridge.setHeading(
+                    makeHeading,
+                    in: lineText,
+                    of: storage,
                     colors: themeColors,
                     typography: typography
                 )
-                storage.setAttributes(newAttrs, range: subRange)
             }
             storage.endEditing()
             didChangeText()
@@ -634,6 +620,51 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         didChangeText()
     }
 
+    // MARK: - Copy (Plum's Styles for Notes, Colorless Rich Text for Other Apps)
+
+    public override var writablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        [.plumRichText] + super.writablePasteboardTypes
+    }
+
+    /// Copy, Cut, and dragging text out all write the selection through here, one format at a time.
+    public override func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard let storage = textStorage else { return super.writeSelection(to: pboard, type: type) }
+
+        // A selection can be several separate ranges, which are copied as lines.
+        let selection = NSMutableAttributedString()
+        for range in selectedRanges.map(\.rangeValue) {
+            if selection.length > 0 {
+                selection.append(NSAttributedString(string: "\n"))
+            }
+            selection.append(storage.attributedSubstring(from: range))
+        }
+        guard let data = Self.clipboardData(for: type, text: selection) else {
+            return super.writeSelection(to: pboard, type: type)
+        }
+        return pboard.setData(data, forType: type)
+    }
+
+    /// The name AppKit still uses for RTF when it asks a text view to write its selection.
+    private static let legacyRTF = NSPasteboard.PasteboardType("NeXT Rich Text Format v1.0 pasteboard type")
+
+    /// `text` in one of the two formats Plum writes itself, or nil for a format AppKit writes.
+    private static func clipboardData(for type: NSPasteboard.PasteboardType, text: NSAttributedString) -> Data? {
+        switch type {
+        case .plumRichText:
+            return try? JSONEncoder().encode(RichTextBridge.document(from: text))
+        case .rtf, legacyRTF:
+            // Other apps get the text's styles without the note's colors: the tint belongs to
+            // the note, and its ink is chosen for the note's background, not theirs.
+            let portable = NSMutableAttributedString(attributedString: text)
+            let all = NSRange(location: 0, length: portable.length)
+            portable.removeAttribute(.foregroundColor, range: all)
+            portable.removeAttribute(.backgroundColor, range: all)
+            return portable.rtf(from: all, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        default:
+            return nil
+        }
+    }
+
     /// Copies the whole note to the clipboard, as Select All then Copy would, and leaves the
     /// selection where it is.
     public func copyNote() {
@@ -641,9 +672,10 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(storage.string, forType: .string)
-        let wholeNote = NSRange(location: 0, length: storage.length)
-        if let rtf = storage.rtf(from: wholeNote, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
-            pasteboard.setData(rtf, forType: .rtf)
+        for type in [NSPasteboard.PasteboardType.plumRichText, .rtf] {
+            if let data = Self.clipboardData(for: type, text: storage) {
+                pasteboard.setData(data, forType: type)
+            }
         }
     }
 
@@ -663,20 +695,25 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         undoManager?.setActionName("Clear Note")
     }
 
-    // MARK: - Smart Paste (Preserves Bold/Italic/Links, Strips Foreign Junk)
+    // MARK: - Smart Paste (Exact Styles From a Note, Bold/Italic/Links From Other Apps)
 
     public override func paste(_ sender: Any?) {
         let pb = NSPasteboard.general
+        if let data = pb.data(forType: .plumRichText),
+           let document = try? JSONDecoder().decode(RichTextDocument.self, from: data) {
+            insert(document)
+            return
+        }
         if let rtfData = pb.data(forType: .rtf),
            let rawAttr = NSAttributedString(rtf: rtfData, documentAttributes: nil) {
-            insertNormalizedAttributedString(rawAttr)
+            insert(RichTextBridge.document(from: rawAttr))
             return
         }
         if let htmlData = pb.data(forType: .html),
            let rawAttr = NSAttributedString(html: htmlData, options: [
                .characterEncoding: String.Encoding.utf8.rawValue
            ], documentAttributes: nil) {
-            insertNormalizedAttributedString(rawAttr)
+            insert(RichTextBridge.document(from: rawAttr))
             return
         }
         pasteAsPlainText(sender)
@@ -684,31 +721,63 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
 
     public override func pasteAsPlainText(_ sender: Any?) {
         guard let plain = NSPasteboard.general.string(forType: .string) else { return }
-        let doc = RichTextDocument(plainText: plain, spans: [])
-        let styled = RichTextBridge.attributedString(
-            from: doc,
+        insert(RichTextDocument(plainText: plain))
+    }
+
+    /// Replaces the selection with `document`, in this note's colors and the current typography.
+    private func insert(_ document: RichTextDocument) {
+        let pasted = RichTextBridge.attributedString(
+            from: document,
             colors: themeColors,
             typography: typography
         )
         let range = selectedRange()
-        guard let storage = textStorage, shouldChangeText(in: range, replacementString: plain) else { return }
-        storage.replaceCharacters(in: range, with: styled)
-        setSelectedRange(NSRange(location: range.location + styled.length, length: 0))
+        guard let storage = textStorage, shouldChangeText(in: range, replacementString: document.plainText) else { return }
+        matchHeadings(of: pasted, toLinesAround: range)
+        storage.replaceCharacters(in: range, with: pasted)
+        setSelectedRange(NSRange(location: range.location + pasted.length, length: 0))
         didChangeText()
     }
 
-    private func insertNormalizedAttributedString(_ raw: NSAttributedString) {
-        let semanticDoc = RichTextBridge.document(from: raw)
-        let cleaned = RichTextBridge.attributedString(
-            from: semanticDoc,
-            colors: themeColors,
-            typography: typography
-        )
-        let range = selectedRange()
-        guard let storage = textStorage, shouldChangeText(in: range, replacementString: semanticDoc.plainText) else { return }
-        storage.replaceCharacters(in: range, with: cleaned)
-        setSelectedRange(NSRange(location: range.location + cleaned.length, length: 0))
-        didChangeText()
+    /// A heading is a style of a whole line, so where `pasted` joins a line that already holds
+    /// text, it takes that line's style: a heading dropped into a sentence becomes body text,
+    /// and text dropped into a heading becomes part of it. Pasted lines that stand alone keep
+    /// their own. `range` is the text about to be replaced.
+    private func matchHeadings(of pasted: NSMutableAttributedString, toLinesAround range: NSRange) {
+        guard let storage = textStorage, pasted.length > 0 else { return }
+        let text = storage.mutableString
+
+        func isHeading(at location: Int) -> Bool {
+            RichTextBridge.extractStyles(from: storage.attributes(at: location, effectiveRange: nil)).contains(.heading)
+        }
+        func setHeading(_ isHeading: Bool, in line: NSRange) {
+            RichTextBridge.setHeading(isHeading, in: line, of: pasted, colors: themeColors, typography: typography)
+        }
+
+        // The text that stays on the paste's first line before it, and on its last line after it.
+        let lineStart = text.paragraphRange(for: NSRange(location: range.location, length: 0)).location
+        let end = NSMaxRange(range)
+        let hasTextBefore = range.location > lineStart
+        let hasTextAfter = end < text.length
+            && text.rangeOfCharacter(from: .newlines, options: .anchored, range: NSRange(location: end, length: 1)).location == NSNotFound
+
+        let pastedText = pasted.mutableString
+        func lineText(at location: Int) -> NSRange {
+            var start = 0
+            var contentsEnd = 0
+            pastedText.getParagraphStart(&start, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+            return NSRange(location: start, length: contentsEnd - start)
+        }
+        let firstLine = lineText(at: 0)
+        // Empty when the paste ends with a line break, which leaves nothing to join what follows.
+        let lastLine = lineText(at: pastedText.length)
+
+        if hasTextBefore {
+            setHeading(isHeading(at: range.location - 1), in: firstLine)
+        }
+        if hasTextAfter, !(hasTextBefore && lastLine == firstLine) {
+            setHeading(isHeading(at: end), in: lastLine)
+        }
     }
 
     // MARK: - Smart Lists & Return Reset

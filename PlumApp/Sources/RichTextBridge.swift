@@ -13,6 +13,12 @@ extension PlumColor {
     }
 }
 
+extension NSPasteboard.PasteboardType {
+    /// Text copied from a note with Plum's own styles, as a JSON `RichTextDocument`. RTF cannot
+    /// say "heading" or "inline code", so a paste into a note reads this when it is there.
+    static let plumRichText = NSPasteboard.PasteboardType("com.grabplum.rich-text")
+}
+
 extension NSAttributedString.Key {
     /// Custom semantic attribute marking Plum inline styles directly on the live NSTextStorage.
     public static let plumStyleFlags = NSAttributedString.Key("com.grabplum.styleFlags")
@@ -271,6 +277,34 @@ public enum RichTextBridge {
             textStorage.setAttributes(newAttrs, range: range)
         }
         textStorage.endEditing()
+    }
+
+    /// Turns the heading style on or off for the text in `range`, leaving its other styles.
+    public static func setHeading(
+        _ isHeading: Bool,
+        in range: NSRange,
+        of text: NSMutableAttributedString,
+        colors: NoteThemeColors,
+        typography: EditorTypography
+    ) {
+        var updates: [(NSRange, TextStyleFlags, String?)] = []
+        text.enumerateAttributes(in: range, options: []) { attrs, subRange, _ in
+            var styles = extractStyles(from: attrs)
+            guard styles.contains(.heading) != isHeading else { return }
+            if isHeading {
+                styles.insert(.heading)
+                styles.remove(.code)
+            } else {
+                styles.remove(.heading)
+            }
+            updates.append((subRange, styles, extractLink(from: attrs)))
+        }
+        for (subRange, styles, link) in updates {
+            text.setAttributes(
+                attributes(for: styles, link: link, colors: colors, typography: typography),
+                range: subRange
+            )
+        }
     }
 
     /// Takes the heading style off every line break in the lines `range` touches, the live

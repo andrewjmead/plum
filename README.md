@@ -16,7 +16,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
   - **Interface Size** in Settings draws the dock and the `…` button at Normal size or a slightly smaller Small.
   - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
-- **Rich Text Tinted to Each Note:** `⌘⇧H` headings tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. **Tint Headings** (on by default) and **Tint Bold Text** (off by default) in Settings choose which of the two take the color. Includes smart paste and optional smart lists: `- ` or `* ` becomes `• `, and a line that starts with `1. ` begins a numbered list that Return continues.
+- **Rich Text Tinted to Each Note:** `⌘⇧H` headings tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. **Tint Headings** (on by default) and **Tint Bold Text** (off by default) in Settings choose which of the two take the color. Text copied from one note pastes into another with every style intact, and into other apps with its styles but none of the note's colors. Includes smart paste and optional smart lists: `- ` or `* ` becomes `• `, and a line that starts with `1. ` begins a numbered list that Return continues.
 - **Ready for Your Future iOS App:** All data models, color palettes, semantic rich-text storage, atomic local persistence, and Apple `CKSyncEngine` CloudKit sync live in the shared cross-platform Swift Package `Packages/PlumCore` (macOS 14+ & iOS 17+).
 
 ---
