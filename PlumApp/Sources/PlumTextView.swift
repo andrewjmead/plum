@@ -563,6 +563,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
             colors: themeColors,
             typography: typography
         )
+        RichTextBridge.fitParagraphSpacing(in: textStorage, range: editedRange, typography: typography)
     }
 
     public func promptForLink() {

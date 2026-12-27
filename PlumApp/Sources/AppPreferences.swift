@@ -441,6 +441,7 @@ public final class AppPreferences: ObservableObject {
         static let headingFontSize = "plum.headingFontSize"
         static let lineSpacing = "plum.lineSpacing"
         static let paragraphSpacing = "plum.paragraphSpacing"
+        static let headingSpacingAbove = "plum.headingSpacingAbove"
         static let headingSpacing = "plum.headingSpacing"
         static let tintHeadings = "plum.tintHeadings"
         static let tintBoldText = "plum.tintBoldText"
@@ -477,8 +478,10 @@ public final class AppPreferences: ObservableObject {
         public static let lineSpacing: Double = 4
         /// Half the body size, and a third of a line.
         public static let paragraphSpacing: Double = 7
-        /// Less than the gap between paragraphs, so a heading sits nearer the text it
-        /// introduces than the text before it.
+        /// With the paragraph before it, a full line of space above a heading.
+        public static let headingSpacingAbove: Double = 14
+        /// Much less below, so a heading sits nearer the text it introduces than the text
+        /// before it.
         public static let headingSpacing: Double = 4
         public static let tintHeadings = true
         public static let tintBoldText = false
@@ -546,6 +549,11 @@ public final class AppPreferences: ObservableObject {
         didSet { defaults.set(paragraphSpacing, forKey: Keys.paragraphSpacing) }
     }
 
+    /// Space before a heading that is not at the top of a note, in points.
+    @Published public var headingSpacingAbove: Double {
+        didSet { defaults.set(headingSpacingAbove, forKey: Keys.headingSpacingAbove) }
+    }
+
     /// Space after a heading, in points.
     @Published public var headingSpacing: Double {
         didSet { defaults.set(headingSpacing, forKey: Keys.headingSpacing) }
@@ -568,6 +576,7 @@ public final class AppPreferences: ObservableObject {
             headingFontSize: CGFloat(headingFontSize),
             lineSpacing: CGFloat(lineSpacing),
             paragraphSpacing: CGFloat(paragraphSpacing),
+            headingSpacingAbove: CGFloat(headingSpacingAbove),
             headingSpacing: CGFloat(headingSpacing),
             tintHeadings: tintHeadings,
             tintBoldText: tintBoldText
@@ -579,7 +588,7 @@ public final class AppPreferences: ObservableObject {
     public var typographyPublisher: AnyPublisher<EditorTypography, Never> {
         Publishers.CombineLatest3($fontChoice, $fontSize, $headingFontSize)
             .combineLatest(
-                Publishers.CombineLatest3($lineSpacing, $paragraphSpacing, $headingSpacing),
+                Publishers.CombineLatest4($lineSpacing, $paragraphSpacing, $headingSpacingAbove, $headingSpacing),
                 Publishers.CombineLatest($tintHeadings, $tintBoldText)
             )
             .map { fonts, spacing, tints in
@@ -589,7 +598,8 @@ public final class AppPreferences: ObservableObject {
                     headingFontSize: CGFloat(fonts.2),
                     lineSpacing: CGFloat(spacing.0),
                     paragraphSpacing: CGFloat(spacing.1),
-                    headingSpacing: CGFloat(spacing.2),
+                    headingSpacingAbove: CGFloat(spacing.2),
+                    headingSpacing: CGFloat(spacing.3),
                     tintHeadings: tints.0,
                     tintBoldText: tints.1
                 )
@@ -718,6 +728,7 @@ public final class AppPreferences: ObservableObject {
         headingFontSize = Default.headingFontSize
         lineSpacing = Default.lineSpacing
         paragraphSpacing = Default.paragraphSpacing
+        headingSpacingAbove = Default.headingSpacingAbove
         headingSpacing = Default.headingSpacing
         tintHeadings = Default.tintHeadings
         tintBoldText = Default.tintBoldText
@@ -806,6 +817,8 @@ public final class AppPreferences: ObservableObject {
 
         self.lineSpacing = Self.spacing(forKey: Keys.lineSpacing, in: defaults) ?? Default.lineSpacing
         self.paragraphSpacing = Self.spacing(forKey: Keys.paragraphSpacing, in: defaults) ?? Default.paragraphSpacing
+        self.headingSpacingAbove = Self.spacing(forKey: Keys.headingSpacingAbove, in: defaults)
+            ?? Default.headingSpacingAbove
         self.headingSpacing = Self.spacing(forKey: Keys.headingSpacing, in: defaults) ?? Default.headingSpacing
         self.tintHeadings = Self.bool(forKey: Keys.tintHeadings, in: defaults) ?? Default.tintHeadings
         self.tintBoldText = Self.bool(forKey: Keys.tintBoldText, in: defaults) ?? Default.tintBoldText

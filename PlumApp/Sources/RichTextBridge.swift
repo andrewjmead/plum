@@ -28,6 +28,8 @@ public struct EditorTypography: Equatable {
     public var lineSpacing: CGFloat
     /// Space after a body paragraph, in points.
     public var paragraphSpacing: CGFloat
+    /// Space before a heading that is not at the top of a note, in points.
+    public var headingSpacingAbove: CGFloat
     /// Space after a heading, in points.
     public var headingSpacing: CGFloat
     /// Whether headings, and bold text outside a heading, take the note's accent color.
@@ -40,6 +42,7 @@ public struct EditorTypography: Equatable {
         headingFontSize: CGFloat,
         lineSpacing: CGFloat,
         paragraphSpacing: CGFloat,
+        headingSpacingAbove: CGFloat,
         headingSpacing: CGFloat,
         tintHeadings: Bool,
         tintBoldText: Bool
@@ -49,6 +52,7 @@ public struct EditorTypography: Equatable {
         self.headingFontSize = headingFontSize
         self.lineSpacing = lineSpacing
         self.paragraphSpacing = paragraphSpacing
+        self.headingSpacingAbove = headingSpacingAbove
         self.headingSpacing = headingSpacing
         self.tintHeadings = tintHeadings
         self.tintBoldText = tintBoldText
@@ -58,17 +62,70 @@ public struct EditorTypography: Equatable {
 /// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
 /// with links, and the headings and bold text Settings asks for, tinted in the note's accent.
 public enum RichTextBridge {
-    /// A heading keeps its own tight line spacing, and its own space below it.
-    public static func paragraphStyle(isHeading: Bool, typography: EditorTypography) -> NSParagraphStyle {
+    /// A heading keeps its own tight line spacing, and its own space above and below it.
+    /// `continuesList` is true for an item of a list that has another item after it: the two
+    /// stay close, a quarter of the usual gap apart, so that the list reads as one block.
+    public static func paragraphStyle(
+        isHeading: Bool,
+        continuesList: Bool = false,
+        typography: EditorTypography
+    ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         if isHeading {
             style.lineSpacing = 2.0
+            style.paragraphSpacingBefore = typography.headingSpacingAbove
             style.paragraphSpacing = typography.headingSpacing
         } else {
             style.lineSpacing = typography.lineSpacing
-            style.paragraphSpacing = typography.paragraphSpacing
+            style.paragraphSpacing = continuesList
+                ? (typography.paragraphSpacing / 4).rounded()
+                : typography.paragraphSpacing
         }
         return style
+    }
+
+    /// Sets the spacing that depends on what follows a paragraph, which the style of its own
+    /// text cannot tell: an item of a list keeps close to the item after it. Covers the
+    /// paragraphs `range` touches and the one before them.
+    public static func fitParagraphSpacing(
+        in textStorage: NSTextStorage,
+        range: NSRange,
+        typography: EditorTypography
+    ) {
+        let text = textStorage.mutableString
+        guard text.length > 0 else { return }
+
+        let location = min(range.location, text.length)
+        var lines = text.paragraphRange(for: NSRange(location: location, length: min(range.length, text.length - location)))
+        if lines.location > 0 {
+            lines = NSUnionRange(text.paragraphRange(for: NSRange(location: lines.location - 1, length: 0)), lines)
+        }
+
+        func isListItem(at location: Int) -> Bool {
+            guard location < text.length else { return false }
+            let paragraph = text.paragraphRange(for: NSRange(location: location, length: 0))
+            return ListItemPrefix(line: text.substring(with: paragraph)) != nil
+        }
+
+        var start = lines.location
+        while start < NSMaxRange(lines) {
+            let paragraph = text.paragraphRange(for: NSRange(location: start, length: 0))
+            let next = NSMaxRange(paragraph)
+            let isHeading = extractStyles(from: textStorage.attributes(at: start, effectiveRange: nil)).contains(.heading)
+            let style = paragraphStyle(
+                isHeading: isHeading,
+                continuesList: !isHeading && isListItem(at: start) && isListItem(at: next),
+                typography: typography
+            )
+
+            // Left alone when it already fits, so that typing does not lay the paragraph out again.
+            var styled = NSRange()
+            let current = textStorage.attribute(.paragraphStyle, at: start, longestEffectiveRange: &styled, in: paragraph)
+            if styled != paragraph || !style.isEqual(current) {
+                textStorage.addAttribute(.paragraphStyle, value: style, range: paragraph)
+            }
+            start = next
+        }
     }
 
     public static func attributes(

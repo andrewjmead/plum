@@ -211,7 +211,15 @@ public struct SettingsView: View {
                 )
 
                 pointSliderRow(
-                    "Heading Spacing",
+                    "Above Headings",
+                    value: $preferences.headingSpacingAbove,
+                    in: 0...24,
+                    step: 1,
+                    defaultValue: AppPreferences.Default.headingSpacingAbove
+                )
+
+                pointSliderRow(
+                    "Below Headings",
                     value: $preferences.headingSpacing,
                     in: 0...24,
                     step: 1,
