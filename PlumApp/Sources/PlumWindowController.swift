@@ -87,6 +87,31 @@ private final class PlumScrollView: NSScrollView {
     }
 }
 
+/// The note's scroll bar: a slim knob with no track behind it. It keeps that width while the
+/// note scrolls and under the pointer, where the system's bar grows wide and shows its track.
+private final class PlumScroller: NSScroller {
+    private static let knobWidth: CGFloat = 4
+    /// The gap between the knob and the window's edge.
+    private static let edgeGap: CGFloat = 5
+
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+
+    override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+
+    override func drawKnob() {
+        let knob = rect(for: .knob)
+        let bar = NSRect(
+            x: bounds.maxX - Self.edgeGap - Self.knobWidth,
+            y: knob.minY,
+            width: Self.knobWidth,
+            height: max(Self.knobWidth, knob.height)
+        )
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        (isDark ? NSColor.white : NSColor.black).withAlphaComponent(isDark ? 0.38 : 0.30).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: Self.knobWidth / 2, yRadius: Self.knobWidth / 2).fill()
+    }
+}
+
 /// Soft vertical gradient overlay used at the top and bottom edges of the scrolling note
 /// so content fades gently under the top drag margin and behind the floating Liquid Glass dock.
 public final class PlumScrollFadeView: NSView {
@@ -519,6 +544,7 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
             let scrollView = PlumScrollView()
             scrollView.documentView = textView
             scrollView.hasVerticalScroller = true
+            scrollView.verticalScroller = PlumScroller()
             scrollView.hasHorizontalScroller = false
             scrollView.autohidesScrollers = true
             scrollView.borderType = .noBorder
