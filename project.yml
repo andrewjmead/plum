@@ -67,6 +67,9 @@ targets:
       - path: PlumiOS/Sources
       - path: PlumShared/Sources
       - path: PlumiOS/Resources/Assets.xcassets
+      # What the App Store asks every app to declare: Plum collects nothing, and reads only
+      # its own settings.
+      - path: PlumiOS/Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: PlumCore
         product: PlumCore
