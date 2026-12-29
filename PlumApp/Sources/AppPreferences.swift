@@ -290,34 +290,12 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
     }
 }
 
-public enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
-    case system
-    case light
-    case dark
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .system: return "System"
-        case .light: return "Light"
-        case .dark: return "Dark"
-        }
-    }
-
+extension AppearanceMode {
     public var nsAppearance: NSAppearance? {
         switch self {
         case .system: return nil
         case .light: return NSAppearance(named: .aqua)
         case .dark: return NSAppearance(named: .darkAqua)
-        }
-    }
-
-    public var colorScheme: ColorScheme? {
-        switch self {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
         }
     }
 
@@ -331,29 +309,6 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
         case .light: return false
         case .dark: return true
         case .system: return Self.isMacOSSystemDark
-        }
-    }
-}
-
-/// The size of the note bar and the "..." button.
-public enum InterfaceSize: String, CaseIterable, Identifiable, Codable {
-    case normal
-    case small
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .normal: return "Normal"
-        case .small: return "Small"
-        }
-    }
-
-    /// How large the bar is drawn, as a share of its normal size.
-    public var scale: CGFloat {
-        switch self {
-        case .normal: return 1
-        case .small: return 0.85
         }
     }
 }
@@ -375,56 +330,6 @@ public enum VirtualSpace: String, CaseIterable, Identifiable, Codable {
         case .half: return "Half"
         case .full: return "Full"
         }
-    }
-}
-
-public enum FontChoice: String, CaseIterable, Identifiable, Codable {
-    case system
-    case rounded
-    case mono
-    case serif
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .system: return "System Sans"
-        case .rounded: return "Rounded"
-        case .mono: return "Monospace"
-        case .serif: return "Serif"
-        }
-    }
-
-    public func nsFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
-        let base: NSFont
-        switch self {
-        case .system:
-            base = NSFont.systemFont(ofSize: size, weight: weight)
-        case .rounded:
-            let sys = NSFont.systemFont(ofSize: size, weight: weight)
-            if let desc = sys.fontDescriptor.withDesign(.rounded),
-               let font = NSFont(descriptor: desc, size: size) {
-                base = font
-            } else {
-                base = sys
-            }
-        case .mono:
-            base = NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-        case .serif:
-            let sys = NSFont.systemFont(ofSize: size, weight: weight)
-            if let desc = sys.fontDescriptor.withDesign(.serif),
-               let font = NSFont(descriptor: desc, size: size) {
-                base = font
-            } else {
-                base = NSFont(name: "Georgia", size: size) ?? sys
-            }
-        }
-
-        guard italic else { return base }
-        let italicDesc = base.fontDescriptor.withSymbolicTraits(
-            base.fontDescriptor.symbolicTraits.union(.italic)
-        )
-        return NSFont(descriptor: italicDesc, size: size) ?? NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
     }
 }
 

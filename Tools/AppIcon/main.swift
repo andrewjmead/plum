@@ -2,6 +2,10 @@
 //
 //   swiftc Tools/AppIcon/main.swift Packages/PlumCore/Sources/PlumCore/NotePalette.swift -o /tmp/plum-appicon
 //   /tmp/plum-appicon PlumApp/Resources/Assets.xcassets/AppIcon.appiconset
+//   /tmp/plum-appicon --ios PlumiOS/Resources/Assets.xcassets/AppIcon.appiconset
+//
+// With --ios it writes the one 1024 px image an iOS app needs: the same drawing with the tile
+// filling the whole square, because iOS rounds the corners and adds the shadow itself.
 //
 // The icon is Plum's seven notes as a stack of paper on a cream tile: the Sage note on top with a
 // heading and three lines of text, and the other six fanned out behind it, running off the tile's
@@ -14,10 +18,13 @@ import UniformTypeIdentifiers
 
 // MARK: - Geometry
 
+let isForIOS = CommandLine.arguments.dropFirst().first == "--ios"
+
 /// macOS icon grid: an 824 pt tile centred on a 1024 pt canvas, which leaves room for its shadow.
+/// The iOS icon is the tile alone, square, filling the canvas.
 let canvasSide: CGFloat = 1024
-let tileFrame = CGRect(x: 100, y: 100, width: 824, height: 824)
-let tileCornerRadius: CGFloat = 185
+let tileFrame = isForIOS ? CGRect(x: 0, y: 0, width: canvasSide, height: canvasSide) : CGRect(x: 100, y: 100, width: 824, height: 824)
+let tileCornerRadius: CGFloat = isForIOS ? 0 : 185
 
 /// Everything inside the tile is laid out on a 640-unit square, then scaled to the tile.
 let artSide: CGFloat = 640
@@ -122,14 +129,16 @@ extension CGContext {
 
 func drawTile(in context: CGContext) {
     let tile = roundedRect(tileFrame, radius: tileCornerRadius)
-    context.fill(
-        tile, color: tileColors[0].cgColor(),
-        shadowOffset: CGSize(width: 0, height: 25), shadowBlur: 60, shadowColor: gray(0, alpha: 0.3)
-    )
-    context.fillRing(
-        outer: roundedRect(tileFrame.insetBy(dx: -2, dy: -2), radius: tileCornerRadius + 2),
-        inner: tile, color: gray(0, alpha: 0.1)
-    )
+    if !isForIOS {
+        context.fill(
+            tile, color: tileColors[0].cgColor(),
+            shadowOffset: CGSize(width: 0, height: 25), shadowBlur: 60, shadowColor: gray(0, alpha: 0.3)
+        )
+        context.fillRing(
+            outer: roundedRect(tileFrame.insetBy(dx: -2, dy: -2), radius: tileCornerRadius + 2),
+            inner: tile, color: gray(0, alpha: 0.1)
+        )
+    }
 
     // The gradient runs top to bottom, leaning 10 degrees to the right.
     let lean = 10 * CGFloat.pi / 180
@@ -141,11 +150,14 @@ func drawTile(in context: CGContext) {
         from: CGPoint(x: center.x - direction.dx * reach, y: center.y - direction.dy * reach),
         to: CGPoint(x: center.x + direction.dx * reach, y: center.y + direction.dy * reach)
     )
-    context.fillRing(
-        outer: tile,
-        inner: roundedRect(tileFrame.insetBy(dx: 2, dy: 2), radius: tileCornerRadius - 2),
-        color: gray(1, alpha: 0.7)
-    )
+    // The light along the tile's rim. An iOS icon has no rim of its own to light.
+    if !isForIOS {
+        context.fillRing(
+            outer: tile,
+            inner: roundedRect(tileFrame.insetBy(dx: 2, dy: 2), radius: tileCornerRadius - 2),
+            color: gray(1, alpha: 0.7)
+        )
+    }
 }
 
 func drawFannedSheet(color: PlumColor, degrees: CGFloat, in context: CGContext) {
@@ -227,9 +239,11 @@ func drawTopNote(in context: CGContext) {
 }
 
 func renderIcon(pixels: Int) -> CGImage {
+    // An iOS icon may not have an alpha channel.
+    let alpha: CGImageAlphaInfo = isForIOS ? .noneSkipLast : .premultipliedLast
     let context = CGContext(
         data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-        space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        space: sRGB, bitmapInfo: alpha.rawValue
     )!
     context.interpolationQuality = .high
     // Work in the 1024 pt canvas with the origin at the top left.
@@ -262,20 +276,21 @@ func writePNG(_ image: CGImage, to url: URL) throws {
     guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
 }
 
-guard CommandLine.arguments.count == 2 else {
-    FileHandle.standardError.write(Data("usage: plum-appicon <path to AppIcon.appiconset>\n".utf8))
+guard CommandLine.arguments.count == (isForIOS ? 3 : 2) else {
+    FileHandle.standardError.write(Data("usage: plum-appicon [--ios] <path to AppIcon.appiconset>\n".utf8))
     exit(64)
 }
-let iconSet = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-for points in [16, 32, 128, 256, 512] {
-    for scale in [1, 2] {
-        let url = iconSet.appendingPathComponent("icon_\(points)x\(points)_\(scale)x.png")
-        do {
-            try writePNG(renderIcon(pixels: points * scale), to: url)
-            print("wrote \(url.lastPathComponent)")
-        } catch {
-            FileHandle.standardError.write(Data("could not write \(url.path): \(error.localizedDescription)\n".utf8))
-            exit(1)
-        }
+let iconSet = URL(fileURLWithPath: CommandLine.arguments.last!, isDirectory: true)
+let outputs: [(name: String, pixels: Int)] = isForIOS
+    ? [("icon_1024.png", 1024)]
+    : [16, 32, 128, 256, 512].flatMap { points in [1, 2].map { ("icon_\(points)x\(points)_\($0)x.png", points * $0) } }
+for output in outputs {
+    let url = iconSet.appendingPathComponent(output.name)
+    do {
+        try writePNG(renderIcon(pixels: output.pixels), to: url)
+        print("wrote \(url.lastPathComponent)")
+    } catch {
+        FileHandle.standardError.write(Data("could not write \(url.path): \(error.localizedDescription)\n".utf8))
+        exit(1)
     }
 }

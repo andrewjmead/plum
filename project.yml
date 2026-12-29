@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.grabplum
   deploymentTarget:
     macOS: "14.0"
+    iOS: "17.0"
   xcodeVersion: "15.0"
   generateEmptyDirectories: false
 
@@ -27,6 +28,7 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - path: PlumApp/Sources
+      - path: PlumShared/Sources
       - path: PlumApp/Resources/Assets.xcassets
     dependencies:
       - package: PlumCore
@@ -56,7 +58,42 @@ targets:
           ARCHS: "$(ARCHS_STANDARD)"
           ONLY_ACTIVE_ARCH: NO
 
+  # The iPhone app. It shares PlumCore and PlumShared with the Mac app, and its own code is in PlumiOS.
+  PlumiOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: PlumiOS/Sources
+      - path: PlumShared/Sources
+      - path: PlumiOS/Resources/Assets.xcassets
+    dependencies:
+      - package: PlumCore
+        product: PlumCore
+    settings:
+      base:
+        PRODUCT_NAME: Plum
+        PRODUCT_BUNDLE_IDENTIFIER: com.grabplum.app
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Plum
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+
 schemes:
+  PlumiOS:
+    build:
+      targets:
+        PlumiOS: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   Plum:
     build:
       targets:

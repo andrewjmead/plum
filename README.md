@@ -1,6 +1,6 @@
 # Plum
 
-A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, rebuilt from scratch in native AppKit + SwiftUI with an iOS-ready CloudKit sync core.
+A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, rebuilt from scratch in native AppKit + SwiftUI, with an iPhone app in the same repository.
 
 ## Highlights
 
@@ -17,7 +17,7 @@ A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, re
   - Soft top and bottom scroll fades and full Light & Dark Mode support across all 7 curated color palettes.
 - **Instant Note Switching:** All 7 native `NSTextView` editors stay pre-warmed in memory — switching via dots or `⌘1`–`⌘7` is instantaneous and preserves cursor position, scroll offset, and per-note undo history.
 - **Rich Text Tinted to Each Note:** `⌘⇧H` headings tint in the active note's accent color and adapt live to Light/Dark mode and font preferences. **Tint Headings** (on by default) and **Tint Bold Text** (off by default) in Settings choose which of the two take the color. Text copied from one note pastes into another with every style intact, and into other apps with its styles but none of the note's colors. Includes smart paste and optional smart lists: `- ` or `* ` becomes `• `, and a line that starts with `1. ` begins a numbered list that Return continues.
-- **Ready for Your Future iOS App:** All data models, color palettes, semantic rich-text storage, atomic local persistence, and Apple `CKSyncEngine` CloudKit sync live in the shared cross-platform Swift Package `Packages/PlumCore` (macOS 14+ & iOS 17+).
+- **An iPhone App That Mirrors the Mac App:** The `PlumiOS` target has the same seven notes, dock, `…` menu, styles, smart lists, and settings, with a format bar above the keyboard in place of keyboard shortcuts and sideways swipes between notes. It is not distributed yet; build it from Xcode. The data models, color palettes, rich-text storage, local persistence, and Apple `CKSyncEngine` sync live in the Swift package `Packages/PlumCore`, and the editor styling and bottom bar in `PlumShared`, which both apps compile.
 
 ---
 
@@ -57,7 +57,7 @@ Pull requests cannot read these secrets, so their builds are ad-hoc signed and a
    xcodegen generate
    open Plum.xcodeproj
    ```
-3. Press **⌘R** to build and run.
+3. Choose the **Plum** scheme for the Mac app or **PlumiOS** for the iPhone app, and press **⌘R** to build and run.
 
 ### Enabling iCloud Sync (Mac ↔ Future iOS App)
 

@@ -1,4 +1,3 @@
-import AppKit
 import Combine
 import Foundation
 import PlumCore
@@ -15,15 +14,18 @@ public final class PlumBottomBarModel: ObservableObject {
     @Published public var interfaceSize: InterfaceSize = .normal
 
     public var onSelectSlot: ((Int) -> Void)?
+    /// On the Mac, the "..." button asks for its menu to be shown.
     public var onPresentMoreMenu: (() -> Void)?
+    /// On iOS, the button is a menu itself and asks for its items.
+    public var moreMenuItems: (() -> AnyView)?
 }
 
-/// Native macOS 26 Liquid Glass bottom overlay containing:
+/// Liquid Glass bottom overlay (macOS 26 and iOS 26, a material before those) containing:
 /// - Centered floating Liquid Glass dot dock, 40pt tall at the Normal interface size (`GlassEffectContainer` + `.glassEffect(.regular, in: .capsule)`)
 /// - Persistent active-note tinted selection pill sitting BEHIND the 7 dots so every dot stays 100% visible
 ///   at rest and while scrubbing across notes, smoothly gliding and snapping to the released slot
 /// - Strict dot semantics: filled circle ONLY for notes with content; hollow ring for empty notes (even when active)
-/// - Aligned bottom-right full-circle clickable Liquid Glass "..." button, as tall as the dock, opening a native macOS `NSMenu`
+/// - Aligned bottom-right full-circle clickable Liquid Glass "..." button, as tall as the dock, opening a native menu
 public struct PlumLiquidGlassBottomBar: View {
     @ObservedObject var model: PlumBottomBarModel
 
@@ -52,7 +54,7 @@ public struct PlumLiquidGlassBottomBar: View {
             // in on it, then moves left to keep its distance.
             let dockOffset = metrics.dockOffset(inWindowOfWidth: proxy.size.width)
             ZStack(alignment: .bottom) {
-                if #available(macOS 26.0, *) {
+                if #available(macOS 26.0, iOS 26.0, *) {
                     modernLiquidGlassLayout(dockOffset: dockOffset)
                 } else {
                     legacyMaterialLayout(dockOffset: dockOffset)
@@ -67,7 +69,7 @@ public struct PlumLiquidGlassBottomBar: View {
 
     // MARK: - Native macOS 26 Liquid Glass
 
-    @available(macOS 26.0, *)
+    @available(macOS 26.0, iOS 26.0, *)
     private func modernLiquidGlassLayout(dockOffset: CGFloat) -> some View {
         GlassEffectContainer(spacing: PlumBottomBarMetrics.edgeInset) {
             ZStack {
@@ -172,7 +174,7 @@ public struct PlumLiquidGlassBottomBar: View {
     /// macOS 26, a tinted capsule before that.
     @ViewBuilder
     private func selectionPill(fillOpacity: Double, borderOpacity: Double) -> some View {
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             // Glass set inside the dock's own glass draws only its tint, so the rim light,
             // the sheen across the top, and the colored glow that make it read as a bead of
             // glass are drawn here.
@@ -253,21 +255,11 @@ public struct PlumLiquidGlassBottomBar: View {
 
     @ViewBuilder
     private func moreMenuButton(useNativeGlass: Bool) -> some View {
-        let button = Button {
-            model.onPresentMoreMenu?()
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: metrics.scaled(15), weight: .semibold))
-                .foregroundStyle(model.colors.glassIconTint.swiftUIColor)
-                .frame(width: dockHeight, height: dockHeight)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .frame(width: dockHeight, height: dockHeight)
-        .contentShape(Circle())
-        .help("Float Mode, Settings, Close")
+        let button = moreMenuControl
+            .frame(width: dockHeight, height: dockHeight)
+            .contentShape(Circle())
 
-        if #available(macOS 26.0, *), useNativeGlass {
+        if #available(macOS 26.0, iOS 26.0, *), useNativeGlass {
             button
                 .glassEffect(.regular.interactive(), in: .circle)
         } else {
@@ -275,6 +267,33 @@ public struct PlumLiquidGlassBottomBar: View {
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(model.isDark ? 0.14 : 0.65), lineWidth: 0.75))
         }
+    }
+
+    /// The "..." itself: a button that asks the Mac app for its menu, or on iOS a menu.
+    private var moreMenuControl: some View {
+        let label = Image(systemName: "ellipsis")
+            .font(.system(size: metrics.scaled(15), weight: .semibold))
+            .foregroundStyle(model.colors.glassIconTint.swiftUIColor)
+            .frame(width: dockHeight, height: dockHeight)
+            .contentShape(Circle())
+        #if os(macOS)
+        return Button {
+            model.onPresentMoreMenu?()
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .help("Float Mode, Settings, Close")
+        #else
+        return Menu {
+            model.moreMenuItems?()
+        } label: {
+            label
+        }
+        // Top to bottom as written, wherever the menu opens.
+        .menuOrder(.fixed)
+        .accessibilityLabel("More")
+        #endif
     }
 
     private func slotIndex(forLocalX x: CGFloat) -> Int {
@@ -304,7 +323,17 @@ public struct PlumBottomBarMetrics {
     public let scale: CGFloat
 
     public init(size: InterfaceSize) {
-        scale = size.scale
+        scale = size.scale * Self.platformScale
+    }
+
+    /// On iOS the bar is a tenth larger, which makes the dock 44 pt tall, the least a finger
+    /// should be asked to hit.
+    private static var platformScale: CGFloat {
+        #if os(iOS)
+        return 1.1
+        #else
+        return 1
+        #endif
     }
 
     /// A Normal-size length at this size, on a half-point so it stays sharp on a Retina display.
@@ -340,40 +369,5 @@ public struct PlumBottomBarMetrics {
     /// than `dockToButtonGap`.
     public func dockOffset(inWindowOfWidth width: CGFloat) -> CGFloat {
         min(0, (width - centeredDockMinimumWidth) / 2)
-    }
-}
-
-/// Transparent NSHostingView wrapper that lets clicks outside the dock and "..." circle
-/// pass straight through to the underlying text editor (and never drags the window).
-public final class PlumBottomBarHostingView: NSHostingView<PlumLiquidGlassBottomBar> {
-    public override var mouseDownCanMoveWindow: Bool { false }
-
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        let local = convert(point, from: superview)
-        guard bounds.contains(local) else { return nil }
-
-        let metrics = PlumBottomBarMetrics(size: rootView.model.interfaceSize)
-        let dockWidth = metrics.dockWidth
-        let dockHeight = metrics.dockHeight
-        let bottomInset = PlumBottomBarMetrics.edgeInset
-        let trailingInset = PlumBottomBarMetrics.edgeInset
-
-        let dockRect = NSRect(
-            x: (bounds.width - dockWidth) / 2.0 + metrics.dockOffset(inWindowOfWidth: bounds.width) - 4,
-            y: bottomInset - 4,
-            width: dockWidth + 8,
-            height: dockHeight + 8
-        )
-        let moreRect = NSRect(
-            x: bounds.width - trailingInset - dockHeight - 4,
-            y: bottomInset - 4,
-            width: dockHeight + 8,
-            height: dockHeight + 8
-        )
-
-        if dockRect.contains(local) || moreRect.contains(local) {
-            return super.hitTest(point)
-        }
-        return nil
     }
 }

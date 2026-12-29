@@ -2,6 +2,11 @@ import AppKit
 import Foundation
 import PlumCore
 
+extension NSPasteboard.PasteboardType {
+    /// Text copied from a note with Plum's own styles.
+    static let plumRichText = NSPasteboard.PasteboardType(RichTextBridge.clipboardType)
+}
+
 @MainActor
 public protocol PlumTextViewCommandDelegate: AnyObject {
     func plumTextViewDidChangeContent(_ textView: PlumTextView, slotIndex: Int)
@@ -653,13 +658,7 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         case .plumRichText:
             return try? JSONEncoder().encode(RichTextBridge.document(from: text))
         case .rtf, legacyRTF:
-            // Other apps get the text's styles without the note's colors: the tint belongs to
-            // the note, and its ink is chosen for the note's background, not theirs.
-            let portable = NSMutableAttributedString(attributedString: text)
-            let all = NSRange(location: 0, length: portable.length)
-            portable.removeAttribute(.foregroundColor, range: all)
-            portable.removeAttribute(.backgroundColor, range: all)
-            return portable.rtf(from: all, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+            return RichTextBridge.rtfWithoutColors(text)
         default:
             return nil
         }
@@ -733,51 +732,10 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         )
         let range = selectedRange()
         guard let storage = textStorage, shouldChangeText(in: range, replacementString: document.plainText) else { return }
-        matchHeadings(of: pasted, toLinesAround: range)
+        RichTextBridge.matchHeadings(of: pasted, toLinesAround: range, in: storage, colors: themeColors, typography: typography)
         storage.replaceCharacters(in: range, with: pasted)
         setSelectedRange(NSRange(location: range.location + pasted.length, length: 0))
         didChangeText()
-    }
-
-    /// A heading is a style of a whole line, so where `pasted` joins a line that already holds
-    /// text, it takes that line's style: a heading dropped into a sentence becomes body text,
-    /// and text dropped into a heading becomes part of it. Pasted lines that stand alone keep
-    /// their own. `range` is the text about to be replaced.
-    private func matchHeadings(of pasted: NSMutableAttributedString, toLinesAround range: NSRange) {
-        guard let storage = textStorage, pasted.length > 0 else { return }
-        let text = storage.mutableString
-
-        func isHeading(at location: Int) -> Bool {
-            RichTextBridge.extractStyles(from: storage.attributes(at: location, effectiveRange: nil)).contains(.heading)
-        }
-        func setHeading(_ isHeading: Bool, in line: NSRange) {
-            RichTextBridge.setHeading(isHeading, in: line, of: pasted, colors: themeColors, typography: typography)
-        }
-
-        // The text that stays on the paste's first line before it, and on its last line after it.
-        let lineStart = text.paragraphRange(for: NSRange(location: range.location, length: 0)).location
-        let end = NSMaxRange(range)
-        let hasTextBefore = range.location > lineStart
-        let hasTextAfter = end < text.length
-            && text.rangeOfCharacter(from: .newlines, options: .anchored, range: NSRange(location: end, length: 1)).location == NSNotFound
-
-        let pastedText = pasted.mutableString
-        func lineText(at location: Int) -> NSRange {
-            var start = 0
-            var contentsEnd = 0
-            pastedText.getParagraphStart(&start, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
-            return NSRange(location: start, length: contentsEnd - start)
-        }
-        let firstLine = lineText(at: 0)
-        // Empty when the paste ends with a line break, which leaves nothing to join what follows.
-        let lastLine = lineText(at: pastedText.length)
-
-        if hasTextBefore {
-            setHeading(isHeading(at: range.location - 1), in: firstLine)
-        }
-        if hasTextAfter, !(hasTextBefore && lastLine == firstLine) {
-            setHeading(isHeading(at: end), in: lastLine)
-        }
     }
 
     // MARK: - Smart Lists & Return Reset

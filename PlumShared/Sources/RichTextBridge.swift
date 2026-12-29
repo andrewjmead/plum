@@ -1,23 +1,10 @@
-import AppKit
 import Foundation
 import PlumCore
-import SwiftUI
-
-extension PlumColor {
-    public var nsColor: NSColor {
-        NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
-    }
-
-    public var swiftUIColor: Color {
-        Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
-    }
-}
-
-extension NSPasteboard.PasteboardType {
-    /// Text copied from a note with Plum's own styles, as a JSON `RichTextDocument`. RTF cannot
-    /// say "heading" or "inline code", so a paste into a note reads this when it is there.
-    static let plumRichText = NSPasteboard.PasteboardType("com.grabplum.rich-text")
-}
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 extension NSAttributedString.Key {
     /// Custom semantic attribute marking Plum inline styles directly on the live NSTextStorage.
@@ -65,9 +52,14 @@ public struct EditorTypography: Equatable {
     }
 }
 
-/// Converts between platform-neutral `RichTextDocument` and AppKit `NSAttributedString`
+/// Converts between platform-neutral `RichTextDocument` and `NSAttributedString`
 /// with links, and the headings and bold text Settings asks for, tinted in the note's accent.
 public enum RichTextBridge {
+    /// The clipboard type for text copied from a note with Plum's own styles, as a JSON
+    /// `RichTextDocument`. RTF cannot say "heading" or "inline code", so a paste into a note
+    /// reads this when it is there.
+    public static let clipboardType = "com.grabplum.rich-text"
+
     /// A heading keeps its own tight line spacing, and its own space above and below it.
     /// `continuesList` is true for an item of a list that has another item after it: the two
     /// stay close, a quarter of the usual gap apart, so that the list reads as one block.
@@ -147,24 +139,24 @@ public enum RichTextBridge {
 
         let fontSize = typography.fontSize
         let effectiveSize: CGFloat = isHeading ? typography.headingFontSize : (isCode ? max(11, fontSize - 1) : fontSize)
-        let weight: NSFont.Weight = isHeading ? .bold : (isBold ? .semibold : .regular)
+        let weight: PlatformFont.Weight = isHeading ? .bold : (isBold ? .semibold : .regular)
 
-        let font: NSFont
+        let font: PlatformFont
         if isCode {
-            font = FontChoice.mono.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
+            font = FontChoice.mono.font(size: effectiveSize, weight: weight, italic: isItalic)
         } else {
-            font = typography.fontChoice.nsFont(size: effectiveSize, weight: weight, italic: isItalic)
+            font = typography.fontChoice.font(size: effectiveSize, weight: weight, italic: isItalic)
         }
 
         // A heading follows the heading setting alone, so bold inside one does not change its color.
         let isTinted = isHeading ? typography.tintHeadings : isBold && typography.tintBoldText
-        let foreground: NSColor
+        let foreground: PlatformColor
         if link != nil && !(link?.isEmpty ?? true) {
-            foreground = colors.linkText.nsColor
+            foreground = colors.linkText.platformColor
         } else if isTinted {
-            foreground = colors.accentText.nsColor
+            foreground = colors.accentText.platformColor
         } else {
-            foreground = colors.bodyText.nsColor
+            foreground = colors.bodyText.platformColor
         }
 
         var attrs: [NSAttributedString.Key: Any] = [
@@ -192,7 +184,7 @@ public enum RichTextBridge {
         }
 
         if isCode {
-            attrs[.backgroundColor] = colors.selectionTint.nsColor.withAlphaComponent(0.35)
+            attrs[.backgroundColor] = colors.selectionTint.platformColor.withAlphaComponent(0.35)
         }
 
         if let link, !link.isEmpty, let url = URL(string: link) {
@@ -307,6 +299,63 @@ public enum RichTextBridge {
         }
     }
 
+    /// A heading is a style of a whole line, so where `pasted` joins a line of `storage` that
+    /// already holds text, it takes that line's style: a heading dropped into a sentence becomes
+    /// body text, and text dropped into a heading becomes part of it. Pasted lines that stand
+    /// alone keep their own. `range` is the text about to be replaced.
+    public static func matchHeadings(
+        of pasted: NSMutableAttributedString,
+        toLinesAround range: NSRange,
+        in storage: NSTextStorage,
+        colors: NoteThemeColors,
+        typography: EditorTypography
+    ) {
+        guard pasted.length > 0 else { return }
+        let text = storage.mutableString
+
+        func isHeading(at location: Int) -> Bool {
+            extractStyles(from: storage.attributes(at: location, effectiveRange: nil)).contains(.heading)
+        }
+        func setHeading(_ isHeading: Bool, in line: NSRange) {
+            self.setHeading(isHeading, in: line, of: pasted, colors: colors, typography: typography)
+        }
+
+        // The text that stays on the paste's first line before it, and on its last line after it.
+        let lineStart = text.paragraphRange(for: NSRange(location: range.location, length: 0)).location
+        let end = NSMaxRange(range)
+        let hasTextBefore = range.location > lineStart
+        let hasTextAfter = end < text.length
+            && text.rangeOfCharacter(from: .newlines, options: .anchored, range: NSRange(location: end, length: 1)).location == NSNotFound
+
+        let pastedText = pasted.mutableString
+        func lineText(at location: Int) -> NSRange {
+            var start = 0
+            var contentsEnd = 0
+            pastedText.getParagraphStart(&start, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+            return NSRange(location: start, length: contentsEnd - start)
+        }
+        let firstLine = lineText(at: 0)
+        // Empty when the paste ends with a line break, which leaves nothing to join what follows.
+        let lastLine = lineText(at: pastedText.length)
+
+        if hasTextBefore {
+            setHeading(isHeading(at: range.location - 1), in: firstLine)
+        }
+        if hasTextAfter, !(hasTextBefore && lastLine == firstLine) {
+            setHeading(isHeading(at: end), in: lastLine)
+        }
+    }
+
+    /// `text` as RTF for other apps: its styles without the note's colors. The tint belongs to
+    /// the note, and its ink is chosen for the note's background, not theirs.
+    public static func rtfWithoutColors(_ text: NSAttributedString) -> Data? {
+        let portable = NSMutableAttributedString(attributedString: text)
+        let all = NSRange(location: 0, length: portable.length)
+        portable.removeAttribute(.foregroundColor, range: all)
+        portable.removeAttribute(.backgroundColor, range: all)
+        return try? portable.data(from: all, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+    }
+
     /// Takes the heading style off every line break in the lines `range` touches, the live
     /// editor's side of the rule `RichTextDocument.normalized()` applies to saved notes.
     /// Pressing Return at the start of a heading line, for one, inserts a break typed as a heading.
@@ -350,15 +399,20 @@ public enum RichTextBridge {
 
         // Fallback inference for externally pasted rich text (Safari, Notes, Tot, etc.)
         var flags: TextStyleFlags = []
-        if let font = attrs[.font] as? NSFont {
+        if let font = attrs[.font] as? PlatformFont {
             let traits = font.fontDescriptor.symbolicTraits
-            if traits.contains(.bold) {
+            #if os(macOS)
+            let (bold, italic, monospace) = (traits.contains(.bold), traits.contains(.italic), traits.contains(.monoSpace))
+            #else
+            let (bold, italic, monospace) = (traits.contains(.traitBold), traits.contains(.traitItalic), traits.contains(.traitMonoSpace))
+            #endif
+            if bold {
                 flags.insert(.bold)
             }
-            if traits.contains(.italic) {
+            if italic {
                 flags.insert(.italic)
             }
-            if traits.contains(.monoSpace) {
+            if monospace {
                 flags.insert(.code)
             }
         }
