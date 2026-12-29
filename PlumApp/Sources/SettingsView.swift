@@ -318,7 +318,7 @@ public struct SettingsView: View {
                 }
             }
 
-            Section("Sync & Data (macOS + iOS Ready)") {
+            Section("Sync & Data") {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: syncSymbolName)
                         .foregroundStyle(syncSymbolColor)

@@ -84,6 +84,11 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        # iCloud sync: the CloudKit container, and the silent pushes that tell the app another
+        # device changed a note. Info.plist holds only the background mode for those pushes,
+        # which has no build setting; the rest of the app's Info.plist is generated.
+        CODE_SIGN_ENTITLEMENTS: PlumiOS/Resources/Plum.entitlements
+        INFOPLIST_FILE: PlumiOS/Resources/Info.plist
 
 schemes:
   PlumiOS:

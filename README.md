@@ -1,6 +1,6 @@
 # Plum
 
-A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, rebuilt from scratch in native AppKit + SwiftUI, with an iPhone app in the same repository.
+A fast, clean, menu-bar-only 7-note scratchpad for macOS — inspired by Tot, rebuilt from scratch in native AppKit + SwiftUI, with an iPhone app in the same repository and iCloud sync between them.
 
 ## Highlights
 
@@ -41,12 +41,13 @@ The workflow reads its signing material from repository secrets:
 | `DEVELOPER_ID_P12_PASSWORD` | The password of that `.p12` file |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`, `APPLE_API_PRIVATE_KEY` | An App Store Connect team API key, for Apple's notary service: its key ID, its issuer ID, and the contents of its `.p8` file |
 | `SPARKLE_PRIVATE_KEY` | The private half of the EdDSA key that signs updates |
+| `DEVELOPER_ID_PROFILE_BASE64` | Optional. A Developer ID provisioning profile for `com.grabplum.app` with iCloud (CloudKit) and Push Notifications, base64-encoded. With it, the release syncs with iCloud; without it, the release keeps its notes on the Mac |
 
 Pull requests cannot read these secrets, so their builds are ad-hoc signed and are not published.
 
 ---
 
-## Building Locally in Xcode (and Enabling iCloud Sync)
+## Building Locally in Xcode
 
 1. Install [XcodeGen](https://github.com/yonaskolb/XcodeGen) if you don't already have it:
    ```bash
@@ -59,19 +60,17 @@ Pull requests cannot read these secrets, so their builds are ad-hoc signed and a
    ```
 3. Choose the **Plum** scheme for the Mac app or **PlumiOS** for the iPhone app, and press **⌘R** to build and run.
 
-### Enabling iCloud Sync (Mac ↔ Future iOS App)
-
-Out of the box, Plum detects whether iCloud entitlements are present and safely runs in **Local-First Mode** (`~/Library/Application Support/Plum/notes.json`) so ad-hoc builds work immediately without crashing.
-
 Plum was first named Pip. The first time Plum runs on a Mac that had Pip, it copies Pip's notes (`~/Library/Application Support/Pip`) and settings (`com.pipnotes.app`) into its own, and leaves Pip's files as they are. JSON backups exported from Pip still import.
 
-To turn on live **iCloud / CloudKit** sync across your Mac and future iOS app:
-1. Open `Plum.xcodeproj` → select the **Plum** target → **Signing & Capabilities**.
-2. Choose your **Apple Developer Team** and set a unique **Bundle Identifier** (e.g., `com.yourname.plum`).
-3. Click **+ Capability → iCloud**, check **CloudKit**, and select/create a container (e.g., `iCloud.com.yourname.plum`). *(A reference entitlements template is included at `PlumApp/Resources/Plum-iCloud.entitlements`.)*
-4. Build & run — `PlumCore`'s `CloudKitNoteSyncEngine` automatically detects the CloudKit entitlement and starts syncing all 7 fixed notes (`plum-note-0` through `plum-note-6`) in the private `PlumNotesZone`.
+### iCloud Sync
 
-When you build the companion iOS app later, add `Packages/PlumCore` as a local Swift Package dependency and point the iOS target to the exact same iCloud container ID — syncing works automatically with zero schema changes.
+Plum always keeps its notes on the device (`~/Library/Application Support/Plum/notes.json` on a Mac). A copy of Plum that is signed for iCloud also syncs the 7 notes through the private database of the signed-in iCloud account, as the records `plum-note-0` to `plum-note-6` in the zone `PlumNotesZone` of the container `iCloud.com.grabplum.app`. When two devices changed the same note, the later edit wins. **Settings → Sync & Data** shows whether sync is on, when iCloud last answered, or what went wrong.
+
+- **Mac releases** sync when the build workflow has the `DEVELOPER_ID_PROFILE_BASE64` secret. It embeds that profile in `Plum.app` and signs with `PlumApp/Resources/Plum.entitlements`, after `Tools/icloud-entitlements.sh` has checked that the profile allows them.
+- **The iPhone app** (the `PlumiOS` target) is signed with `PlumiOS/Resources/Plum.entitlements`.
+- **A build you run from Xcode without a team**, or any ad-hoc signed Mac build, has no iCloud entitlement and keeps its notes on the device.
+
+The container's schema is `Tools/cloudkit-schema.ckdb`. Released builds use the container's Production environment, which accepts the record type `PlumNote` only once that schema has been imported into Development and deployed to Production in [CloudKit Console](https://icloud.developer.apple.com).
 
 ---
 

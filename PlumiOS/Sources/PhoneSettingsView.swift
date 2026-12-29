@@ -49,12 +49,19 @@ struct PhoneSettingsView: View {
                 }
 
                 Section {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(repository.syncStatus.displayTitle)
-                        if case .localOnly = repository.syncStatus {
-                            Text("Notes are kept on this iPhone. iCloud sync with the Mac app is not set up yet.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(repository.syncStatus.displayTitle)
+                            if case .localOnly(let reason) = repository.syncStatus {
+                                Text(reason)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if repository.syncStatus.isCloudEnabled {
+                            Button("Sync Now") { repository.triggerSyncNow() }
+                                .buttonStyle(.borderless)
                         }
                     }
                     Button("Export Markdown…") { exportMarkdown() }

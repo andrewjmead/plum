@@ -19,9 +19,7 @@ struct PlumPhoneApp: App {
 @MainActor
 final class Session: ObservableObject {
     let preferences = PhonePreferences()
-    /// Notes are kept on the phone for now. iCloud sync needs the app signed for Plum's iCloud
-    /// container, and asking for the container without that stops the app.
-    let repository = NoteRepository(enableCloudSync: false)
+    let repository = NoteRepository()
 }
 
 private struct NotesScreen: UIViewControllerRepresentable {

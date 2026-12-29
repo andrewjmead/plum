@@ -90,6 +90,23 @@ jobs:
           printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
+      # iCloud sync uses entitlements that macOS honors only with a Developer ID provisioning
+      # profile inside the app. Without the secret, Plum is signed as before and keeps its
+      # notes on the Mac.
+      - name: Embed the iCloud provisioning profile
+        if: github.event_name != 'pull_request'
+        env:
+          DEVELOPER_ID_PROFILE_BASE64: ${{ secrets.DEVELOPER_ID_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$DEVELOPER_ID_PROFILE_BASE64" ]; then
+            echo "::warning::The DEVELOPER_ID_PROFILE_BASE64 secret is not set, so this build of Plum does not sync with iCloud."
+            exit 0
+          fi
+          PROFILE="build/DerivedData/Build/Products/Release/Plum.app/Contents/embedded.provisionprofile"
+          echo "$DEVELOPER_ID_PROFILE_BASE64" | base64 --decode > "$PROFILE"
+          Tools/icloud-entitlements.sh "$PROFILE" "$RUNNER_TEMP/Plum.entitlements"
+          echo "PLUM_ENTITLEMENTS=$RUNNER_TEMP/Plum.entitlements" >> "$GITHUB_ENV"
+
       # Signed from the inside out, in the order Sparkle documents for its helpers
       # (https://sparkle-project.org/documentation/sandboxing/#code-signing). `--deep` would
       # sign them all alike and drop the Downloader service's own entitlements.
@@ -106,7 +123,7 @@ jobs:
           sign "$SPARKLE/Versions/B/Autoupdate"
           sign "$SPARKLE/Versions/B/Updater.app"
           sign "$SPARKLE"
-          sign "$APP_PATH"
+          sign ${PLUM_ENTITLEMENTS:+--entitlements "$PLUM_ENTITLEMENTS"} "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           file "$APP_PATH/Contents/MacOS/Plum"
 
@@ -122,6 +139,9 @@ jobs:
           Tools/notarize.sh "$RUNNER_TEMP/Plum-notarize.zip"
           xcrun stapler staple "$APP_PATH"
 
+      # This is also the first launch of the signed app, before anything is published. A Mac
+      # with System Integrity Protection on refuses to start an app whose provisioning profile
+      # does not allow its entitlements.
       - name: Render 508x482 macOS preview snapshot
         run: |
           mkdir -p dist

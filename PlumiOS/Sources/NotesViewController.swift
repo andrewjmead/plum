@@ -208,6 +208,12 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
             }
             .store(in: &cancellables)
 
+        // A push for a change made on another device may not have reached a phone that was
+        // asleep, so coming back to the app asks iCloud what is new.
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .sink { [weak self] _ in self?.repository.triggerSyncNow() }
+            .store(in: &cancellables)
+
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
             self.applyTheme(animated: false)
         }

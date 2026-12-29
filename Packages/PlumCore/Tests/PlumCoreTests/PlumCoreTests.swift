@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 import XCTest
 @testable import PlumCore
@@ -182,6 +183,32 @@ final class PlumCoreTests: XCTestCase {
         )
         repo.mergeRemoteNotes([newerRemote])
         XCTAssertEqual(repo.note(at: 2).document.plainText, "Fresh from iPhone")
+    }
+
+    /// What one device saves to iCloud is what another reads back: the text, its styles and
+    /// links, and the time that decides which edit wins.
+    func testNoteSurvivesTheTripThroughAnICloudRecord() throws {
+        let note = NoteRecord(
+            index: 5,
+            document: RichTextDocument(
+                plainText: "Title\nsee the docs",
+                spans: [
+                    FormatSpan(location: 0, length: 5, styles: .heading),
+                    FormatSpan(location: 10, length: 8, styles: [.bold, .italic], link: "https://grabplum.com")
+                ]
+            ),
+            updatedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            modifiedByDeviceID: "mac-1",
+            version: 7
+        )
+        let recordID = CKRecord.ID(recordName: NoteRecord.recordID(for: 5), zoneID: CloudKitNoteSyncEngine.zoneID)
+        let record = try CloudKitNoteSyncEngine.populate(
+            record: CKRecord(recordType: CloudKitNoteSyncEngine.recordType, recordID: recordID),
+            from: note,
+            encoder: JSONEncoder()
+        )
+
+        XCTAssertEqual(CloudKitNoteSyncEngine.noteRecord(from: record, decoder: JSONDecoder()), note)
     }
 
     func testAllSevenPalettesPresent() {

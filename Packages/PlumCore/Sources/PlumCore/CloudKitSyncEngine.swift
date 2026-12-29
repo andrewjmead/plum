@@ -43,8 +43,10 @@ public protocol NoteSyncService: AnyObject, Sendable {
 }
 
 /// Safely verifies whether the running process is code-signed with CloudKit entitlements.
-/// Calling `CKContainer` without entitlements on macOS throws an uncatchable Objective-C exception,
+/// Calling `CKContainer` without entitlements throws an uncatchable Objective-C exception,
 /// so checking entitlements first allows ad-hoc / unsigned local builds to gracefully fall back to local storage.
+/// iOS has no way to read its own signature, and needs none: an iPhone app only runs signed with
+/// the entitlements of its target, which include CloudKit.
 public enum CloudKitEntitlementChecker {
     public static func activeCloudKitContainerIdentifier(preferred: String? = nil) -> String? {
         #if os(macOS)
@@ -85,10 +87,15 @@ public enum CloudKitEntitlementChecker {
 
 /// Native Apple CKSyncEngine wrapper shared across macOS 14+ and iOS 17+.
 /// Syncs the 7 fixed notes (`plum-note-0` ... `plum-note-6`) inside a private `PlumNotesZone`.
-public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngineDelegate, @unchecked Sendable {
+///
+/// An actor, as the engine calls its delegate from its own tasks while the app calls in from
+/// the main actor.
+public actor CloudKitNoteSyncEngine: NoteSyncService, CKSyncEngineDelegate {
     public static let defaultContainerIdentifier = "iCloud.com.grabplum.app"
     public static let zoneID = CKRecordZone.ID(zoneName: "PlumNotesZone", ownerName: CKCurrentUserDefaultName)
     public static let recordType = "PlumNote"
+
+    private static let signedOutReason = "Sign in to iCloud to sync your notes between devices."
 
     private let store: LocalNoteStore
     private let noteProvider: @Sendable (Int) async -> NoteRecord?
@@ -97,21 +104,18 @@ public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngi
     private let containerIdentifier: String?
 
     private var syncEngine: CKSyncEngine?
-    private let recordCacheLock = NSLock()
+    private var container: CKContainer?
+    /// The records as iCloud last held them. A save built on one tells iCloud which version it
+    /// replaces; without one, iCloud answers with its own version and the newer of the two wins.
     private var cachedServerRecords: [CKRecord.ID: CKRecord] = [:]
 
-    private func cacheRecord(_ record: CKRecord) {
-        recordCacheLock.lock()
-        cachedServerRecords[record.recordID] = record
-        recordCacheLock.unlock()
-    }
-
-    private func baseRecord(for recordID: CKRecord.ID) -> CKRecord {
-        recordCacheLock.lock()
-        let existing = cachedServerRecords[recordID]
-        recordCacheLock.unlock()
-        return existing ?? CKRecord(recordType: Self.recordType, recordID: recordID)
-    }
+    /// False while no iCloud account is signed in. The engine exists all the same, and says
+    /// when one signs in.
+    private var isAccountAvailable = false
+    /// When iCloud last answered: changes fetched, notes saved, or a sync asked for by hand.
+    private var lastSynced: Date?
+    /// What went wrong the last time iCloud was asked, until it next answers.
+    private var lastFailure: String?
 
     private let jsonEncoder: JSONEncoder = {
         let enc = JSONEncoder()
@@ -136,7 +140,6 @@ public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngi
         self.noteProvider = noteProvider
         self.onRemoteNotes = onRemoteNotes
         self.onStatusChange = onStatusChange
-        super.init()
     }
 
     public func start() async {
@@ -144,39 +147,36 @@ public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngi
             preferred: containerIdentifier
         ) else {
             await onStatusChange(.localOnly(
-                reason: "Notes are saved locally. Enable iCloud & Apple Developer signing in Xcode to sync with iOS."
+                reason: "This copy of Plum is not signed for iCloud, so notes stay on this device."
             ))
             return
         }
 
         let container = CKContainer(identifier: verifiedContainerID)
-        do {
-            let status = try await container.accountStatus()
-            guard status == .available else {
-                await onStatusChange(.localOnly(reason: "Sign into iCloud in System Settings to enable sync."))
-                return
-            }
-        } catch {
-            await onStatusChange(.error(error.localizedDescription))
-            return
-        }
+        self.container = container
 
         var restoredState: CKSyncEngine.State.Serialization?
         if let stateData = await store.loadSyncStateData() {
             restoredState = try? PropertyListDecoder().decode(CKSyncEngine.State.Serialization.self, from: stateData)
         }
 
+        // The engine is made even with no iCloud account signed in: it does nothing until
+        // one is, and then says so with an account change.
         let config = CKSyncEngine.Configuration(
             database: container.privateCloudDatabase,
             stateSerialization: restoredState,
             delegate: self
         )
-        let engine = CKSyncEngine(config)
-        self.syncEngine = engine
+        syncEngine = CKSyncEngine(config)
 
-        // Ensure the custom zone exists on first run.
-        engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
-        await onStatusChange(.idle(lastSynced: nil))
+        if restoredState == nil {
+            // The first sync on this device: the notes it already has are not in iCloud yet.
+            await enqueueEditedNotes()
+        }
+        await refreshAccountStatus()
+        // Asked for by hand once, because only that reports what went wrong: the engine's own
+        // syncs fail without saying why.
+        await syncNow()
     }
 
     public func noteDidChange(index: Int) async {
@@ -186,92 +186,167 @@ public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngi
     }
 
     public func syncNow() async {
-        guard let engine = syncEngine else { return }
+        guard let engine = syncEngine, isAccountAvailable else { return }
         await onStatusChange(.syncing)
         do {
             try await engine.fetchChanges()
             try await engine.sendChanges()
-            await onStatusChange(.idle(lastSynced: Date()))
+            iCloudAnswered()
         } catch {
+            lastFailure = error.localizedDescription
+        }
+        await reportSettledStatus()
+    }
+
+    // MARK: - Status
+
+    private func iCloudAnswered() {
+        lastSynced = Date()
+        lastFailure = nil
+    }
+
+    /// The status between syncs. The engine says when a sync ends but not whether it worked,
+    /// so this reports what is known: the last failure, or when iCloud last answered.
+    private func reportSettledStatus() async {
+        guard isAccountAvailable else { return }
+        if let lastFailure {
+            await onStatusChange(.error(lastFailure))
+        } else {
+            await onStatusChange(.idle(lastSynced: lastSynced))
+        }
+    }
+
+    /// Reads whether an iCloud account is signed in, and reports it.
+    private func refreshAccountStatus() async {
+        guard let container else { return }
+        do {
+            isAccountAvailable = try await container.accountStatus() == .available
+            if isAccountAvailable {
+                await reportSettledStatus()
+            } else {
+                await onStatusChange(.localOnly(reason: Self.signedOutReason))
+            }
+        } catch {
+            isAccountAvailable = false
             await onStatusChange(.error(error.localizedDescription))
         }
     }
 
+    /// Queues the notes zone and every note that has ever been edited for upload. A note the
+    /// server already has comes back as a conflict, which the newer of the two wins.
+    private func enqueueEditedNotes() async {
+        guard let engine = syncEngine else { return }
+        var changes: [CKSyncEngine.PendingRecordZoneChange] = []
+        for index in 0..<NotePalette.slotCount {
+            guard let note = await noteProvider(index), note.updatedAt > .distantPast else { continue }
+            changes.append(.saveRecord(CKRecord.ID(recordName: NoteRecord.recordID(for: index), zoneID: Self.zoneID)))
+        }
+        engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
+        engine.state.add(pendingRecordZoneChanges: changes)
+    }
+
     // MARK: - CKSyncEngineDelegate
 
-    public func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) {
+    public func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
         switch event {
         case .stateUpdate(let stateUpdate):
-            let serialization = stateUpdate.stateSerialization
-            Task {
-                if let data = try? PropertyListEncoder().encode(serialization) {
-                    try? await store.saveSyncStateData(data)
-                }
+            if let data = try? PropertyListEncoder().encode(stateUpdate.stateSerialization) {
+                try? await store.saveSyncStateData(data)
             }
 
         case .accountChange(let accountChange):
+            // What iCloud last held belonged to the account before this change.
+            cachedServerRecords.removeAll()
+            lastSynced = nil
+            lastFailure = nil
             switch accountChange.changeType {
             case .signOut:
-                Task {
-                    await store.clearSyncStateData()
-                    await onStatusChange(.localOnly(reason: "Signed out of iCloud."))
-                }
+                isAccountAvailable = false
+                await store.clearSyncStateData()
+                await onStatusChange(.localOnly(reason: Self.signedOutReason))
             case .signIn, .switchAccounts:
-                Task {
-                    await syncNow()
-                }
+                // The engine also reports a sign-in the first time it runs with an account.
+                // The notes on this device stay, and join the account's notes.
+                await enqueueEditedNotes()
+                await refreshAccountStatus()
             @unknown default:
                 break
             }
 
+        case .fetchedDatabaseChanges(let fetched):
+            iCloudAnswered()
+            // The notes zone was deleted from iCloud. The notes on this device stay; what
+            // iCloud last held is forgotten, so the next edit starts the zone afresh.
+            if fetched.deletions.contains(where: { $0.zoneID == Self.zoneID }) {
+                cachedServerRecords.removeAll()
+            }
+
         case .fetchedRecordZoneChanges(let fetched):
+            iCloudAnswered()
             for modification in fetched.modifications {
-                cacheRecord(modification.record)
+                cachedServerRecords[modification.record.recordID] = modification.record
             }
             let decodedNotes = fetched.modifications.compactMap { Self.noteRecord(from: $0.record, decoder: jsonDecoder) }
             if !decodedNotes.isEmpty {
-                Task {
-                    await onRemoteNotes(decodedNotes)
-                }
+                await onRemoteNotes(decodedNotes)
+            }
+
+        case .sentDatabaseChanges(let sent):
+            if let failure = sent.failedZoneSaves.first {
+                lastFailure = failure.error.localizedDescription
             }
 
         case .sentRecordZoneChanges(let sent):
             for saved in sent.savedRecords {
-                cacheRecord(saved)
+                cachedServerRecords[saved.recordID] = saved
+            }
+            if !sent.savedRecords.isEmpty {
+                iCloudAnswered()
             }
             var conflictWinners: [NoteRecord] = []
             for failedSave in sent.failedRecordSaves {
                 let error = failedSave.error
-                if error.code == .zoneNotFound {
+                let recordID = failedSave.record.recordID
+                switch error.code {
+                case .zoneNotFound:
+                    cachedServerRecords.removeAll()
                     syncEngine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
-                    syncEngine.state.add(pendingRecordZoneChanges: [.saveRecord(failedSave.record.recordID)])
-                } else if error.code == .serverRecordChanged, let serverRecord = error.serverRecord {
-                    cacheRecord(serverRecord)
+                    syncEngine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
+                case .unknownItem:
+                    // iCloud no longer has the record this save was built on: save it as new.
+                    cachedServerRecords[recordID] = nil
+                    syncEngine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
+                case .serverRecordChanged:
+                    guard let serverRecord = error.serverRecord else { continue }
+                    cachedServerRecords[recordID] = serverRecord
                     if let remoteNote = Self.noteRecord(from: serverRecord, decoder: jsonDecoder),
                        let localNote = Self.noteRecord(from: failedSave.record, decoder: jsonDecoder) {
                         if remoteNote.updatedAt >= localNote.updatedAt {
                             conflictWinners.append(remoteNote)
                         } else {
-                            // Local is strictly newer; retry using the cached serverRecord's changeTag.
-                            syncEngine.state.add(pendingRecordZoneChanges: [.saveRecord(serverRecord.recordID)])
+                            // Local is strictly newer: save again, now built on the server's record.
+                            syncEngine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
                         }
                     }
+                default:
+                    // The engine tries again by itself after a passing failure, such as no
+                    // network. Any other, such as a container that is not set up, stays shown.
+                    lastFailure = error.localizedDescription
                 }
             }
             if !conflictWinners.isEmpty {
-                Task {
-                    await onRemoteNotes(conflictWinners)
-                }
+                await onRemoteNotes(conflictWinners)
             }
 
         case .willFetchChanges, .willSendChanges:
-            Task { await onStatusChange(.syncing) }
+            if isAccountAvailable {
+                await onStatusChange(.syncing)
+            }
 
         case .didFetchChanges, .didSendChanges:
-            Task { await onStatusChange(.idle(lastSynced: Date())) }
+            await reportSettledStatus()
 
-        case .fetchedDatabaseChanges, .sentDatabaseChanges,
-             .willFetchRecordZoneChanges, .didFetchRecordZoneChanges:
+        case .willFetchRecordZoneChanges, .didFetchRecordZoneChanges:
             break
 
         @unknown default:
@@ -288,18 +363,21 @@ public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngi
         guard !pending.isEmpty else { return nil }
 
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: pending) { [weak self] recordID in
-            guard let self, let index = NoteRecord.index(fromRecordID: recordID.recordName) else {
-                return nil
-            }
-            guard let note = await self.noteProvider(index) else { return nil }
-            let record = self.baseRecord(for: recordID)
-            return try? Self.populate(record: record, from: note, encoder: self.jsonEncoder)
+            await self?.record(toSave: recordID)
         }
+    }
+
+    /// The note for `recordID` as a record to save, built on the record iCloud last held.
+    private func record(toSave recordID: CKRecord.ID) async -> CKRecord? {
+        guard let index = NoteRecord.index(fromRecordID: recordID.recordName),
+              let note = await noteProvider(index) else { return nil }
+        let base = cachedServerRecords[recordID] ?? CKRecord(recordType: Self.recordType, recordID: recordID)
+        return try? Self.populate(record: base, from: note, encoder: jsonEncoder)
     }
 
     // MARK: - CKRecord Mapping
 
-    private static func populate(
+    static func populate(
         record: CKRecord,
         from note: NoteRecord,
         encoder: JSONEncoder
@@ -313,7 +391,7 @@ public final class CloudKitNoteSyncEngine: NSObject, NoteSyncService, CKSyncEngi
         return record
     }
 
-    private static func noteRecord(from record: CKRecord, decoder: JSONDecoder) -> NoteRecord? {
+    static func noteRecord(from record: CKRecord, decoder: JSONDecoder) -> NoteRecord? {
         guard let index = NoteRecord.index(fromRecordID: record.recordID.recordName) else {
             return nil
         }
