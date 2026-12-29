@@ -18,16 +18,24 @@ public final class NoteRepository: ObservableObject {
     private var saveTasks: [Int: Task<Void, Never>] = [:]
     private let saveDebounceNanoseconds: UInt64
 
-    public init(
+    /// Notes edited since the sync service was last told. Kept apart from `saveTasks`, which
+    /// the save made as the app quits or leaves the screen empties without telling it.
+    private var unannouncedEdits: Set<Int> = []
+    /// The upload waiting for a pause in typing.
+    private var uploadTask: Task<Void, Never>?
+    private let uploadDelayNanoseconds: UInt64
+    /// Asks the sync service what changed elsewhere, again and again while the notes are on
+    /// screen.
+    private var checkTask: Task<Void, Never>?
+    private let checkIntervalNanoseconds: UInt64
+
+    public convenience init(
         store: LocalNoteStore = LocalNoteStore(),
         deviceID: String = NoteRepository.resolveDeviceID(),
         enableCloudSync: Bool = true,
         saveDebounceMilliseconds: UInt64 = 250
     ) {
-        self.store = store
-        self.deviceID = deviceID
-        self.notes = NoteRecord.defaultCollection()
-        self.saveDebounceNanoseconds = saveDebounceMilliseconds * 1_000_000
+        self.init(store: store, deviceID: deviceID, syncService: nil, saveDebounceMilliseconds: saveDebounceMilliseconds)
 
         if enableCloudSync {
             self.syncService = CloudKitNoteSyncEngine(
@@ -48,6 +56,28 @@ public final class NoteRepository: ObservableObject {
         } else {
             self.syncStatus = .localOnly(reason: "Cloud sync disabled.")
         }
+    }
+
+    /// - Parameters:
+    ///   - uploadDelayMilliseconds: How long after an edit is saved its upload is asked for,
+    ///     so a note is uploaded at a pause in typing and not once per word.
+    ///   - checkIntervalMilliseconds: How often, while the notes are on screen, the sync
+    ///     service is asked what changed on other devices.
+    init(
+        store: LocalNoteStore,
+        deviceID: String,
+        syncService: NoteSyncService?,
+        saveDebounceMilliseconds: UInt64,
+        uploadDelayMilliseconds: UInt64 = 1000,
+        checkIntervalMilliseconds: UInt64 = 10_000
+    ) {
+        self.store = store
+        self.deviceID = deviceID
+        self.notes = NoteRecord.defaultCollection()
+        self.syncService = syncService
+        self.saveDebounceNanoseconds = saveDebounceMilliseconds * 1_000_000
+        self.uploadDelayNanoseconds = uploadDelayMilliseconds * 1_000_000
+        self.checkIntervalNanoseconds = checkIntervalMilliseconds * 1_000_000
     }
 
     /// Loads persisted notes from disk and starts CloudKit sync if available.
@@ -85,7 +115,6 @@ public final class NoteRepository: ObservableObject {
 
     /// Forces an immediate flush of all pending writes (e.g., on applicationWillTerminate).
     public func flushPendingSaves() async {
-        let pendingIndices = Array(saveTasks.keys)
         for (_, task) in saveTasks {
             task.cancel()
         }
@@ -93,11 +122,7 @@ public final class NoteRepository: ObservableObject {
 
         let snapshot = notes
         try? await store.saveNotes(snapshot)
-        if let syncService {
-            for idx in pendingIndices {
-                await syncService.noteDidChange(index: idx)
-            }
-        }
+        await announceEdits()
     }
 
     /// Synchronous atomic disk flush safe to call directly from `applicationWillTerminate`.
@@ -138,6 +163,33 @@ public final class NoteRepository: ObservableObject {
         }
     }
 
+    /// Call when the notes come on screen. Asks now what changed on other devices, and again
+    /// every few seconds while the notes stay there: the push that announces a change can be
+    /// late, or never arrive.
+    public func notesDidAppear() {
+        guard checkTask == nil, let syncService else { return }
+        let interval = checkIntervalNanoseconds
+        checkTask = Task {
+            while !Task.isCancelled {
+                await syncService.fetchNow()
+                try? await Task.sleep(nanoseconds: interval)
+            }
+        }
+    }
+
+    /// Call when the notes leave the screen. Stops asking for changes, and uploads what was
+    /// typed now rather than at the next pause: an iPhone app is put to sleep soon after.
+    public func notesDidDisappear() async {
+        guard let checkTask else { return }
+        checkTask.cancel()
+        self.checkTask = nil
+
+        await flushPendingSaves()
+        uploadTask?.cancel()
+        uploadTask = nil
+        await syncService?.sendNow()
+    }
+
     public func exportJSON() async throws -> Data {
         try await store.encodeExportSnapshot(notes)
     }
@@ -171,12 +223,15 @@ public final class NoteRepository: ObservableObject {
         try await store.saveNotes(updatedNotes)
         for idx in 0..<NotePalette.slotCount {
             externalNoteUpdateSubject.send(idx)
-            await syncService?.noteDidChange(index: idx)
+            unannouncedEdits.insert(idx)
         }
+        await announceEdits()
+        scheduleUpload()
     }
 
     private func scheduleSave(for index: Int) {
         saveTasks[index]?.cancel()
+        unannouncedEdits.insert(index)
         let debounce = saveDebounceNanoseconds
         saveTasks[index] = Task { [weak self] in
             if debounce > 0 {
@@ -185,8 +240,34 @@ public final class NoteRepository: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             let snapshot = self.notes
             try? await self.store.saveNotes(snapshot)
-            await self.syncService?.noteDidChange(index: index)
+            await self.announceEdits()
+            self.scheduleUpload()
             self.saveTasks[index] = nil
+        }
+    }
+
+    /// Tells the sync service about every note edited since it was last told.
+    private func announceEdits() async {
+        guard let syncService else { return }
+        let edited = unannouncedEdits.sorted()
+        unannouncedEdits.removeAll()
+        for index in edited {
+            await syncService.noteDidChange(index: index)
+        }
+    }
+
+    /// Asks for an upload once nothing more has been saved for a moment. Left to itself the
+    /// sync service uploads in its own time, which can be much later.
+    private func scheduleUpload() {
+        guard let syncService else { return }
+        uploadTask?.cancel()
+        let delay = uploadDelayNanoseconds
+        uploadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            // Checked and cleared in one step, so a later edit cannot cancel a send under way.
+            guard !Task.isCancelled, let self else { return }
+            self.uploadTask = nil
+            await syncService.sendNow()
         }
     }
 

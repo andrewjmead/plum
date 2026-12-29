@@ -187,6 +187,61 @@ final class PlumCoreTests: XCTestCase {
 
     /// What one device saves to iCloud is what another reads back: the text, its styles and
     /// links, and the time that decides which edit wins.
+    @MainActor
+    func testEditsAreUploadedOnceAtAPauseInTyping() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let sync = RecordingSyncService()
+        let repo = NoteRepository(
+            store: LocalNoteStore(baseDirectory: tempDir), deviceID: "mac-1", syncService: sync,
+            saveDebounceMilliseconds: 0, uploadDelayMilliseconds: 300
+        )
+
+        repo.updateNote(at: 4, document: RichTextDocument(plainText: "Buy"))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        repo.updateNote(at: 4, document: RichTextDocument(plainText: "Buy milk"))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        // Still typing: the note is marked as changed, and nothing has been uploaded.
+        let whileTyping = await sync.events
+        XCTAssertEqual(whileTyping, ["changed 4", "changed 4"])
+
+        try await Task.sleep(nanoseconds: 900_000_000)
+        let afterThePause = await sync.events
+        XCTAssertEqual(afterThePause, ["changed 4", "changed 4", "send"])
+    }
+
+    @MainActor
+    func testNotesOnScreenAreCheckedAndUploadedAsTheyLeave() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let sync = RecordingSyncService()
+        // The save and the upload both wait far longer than this test runs.
+        let repo = NoteRepository(
+            store: LocalNoteStore(baseDirectory: tempDir), deviceID: "iphone-1", syncService: sync,
+            saveDebounceMilliseconds: 60_000, uploadDelayMilliseconds: 60_000, checkIntervalMilliseconds: 100
+        )
+
+        repo.notesDidAppear()
+        try await Task.sleep(nanoseconds: 550_000_000)
+        let fetchesWhileShowing = await sync.events.filter { $0 == "fetch" }.count
+        XCTAssertGreaterThanOrEqual(fetchesWhileShowing, 3)
+
+        // Typed just before the app is put away: saved on the spot, as the apps do, which
+        // must not lose track of the note still owed to the sync service.
+        repo.updateNote(at: 1, document: RichTextDocument(plainText: "Typed, then gone"))
+        repo.flushPendingSavesSynchronously()
+        await repo.notesDidDisappear()
+        let afterLeaving = await sync.events.filter { $0 != "fetch" }
+        XCTAssertEqual(afterLeaving, ["changed 1", "send"])
+
+        let fetchesAtLeaving = await sync.events.filter { $0 == "fetch" }.count
+        try await Task.sleep(nanoseconds: 400_000_000)
+        let fetchesLater = await sync.events.filter { $0 == "fetch" }.count
+        XCTAssertEqual(fetchesLater, fetchesAtLeaving)
+    }
+
     func testNoteSurvivesTheTripThroughAnICloudRecord() throws {
         let note = NoteRecord(
             index: 5,
@@ -237,4 +292,15 @@ final class PlumCoreTests: XCTestCase {
             XCTAssertNil(ListItemPrefix(line: line), line)
         }
     }
+}
+
+/// Stands in for iCloud: keeps what the repository asked of it, in order.
+private actor RecordingSyncService: NoteSyncService {
+    private(set) var events: [String] = []
+
+    func start() {}
+    func noteDidChange(index: Int) { events.append("changed \(index)") }
+    func syncNow() { events.append("sync") }
+    func fetchNow() { events.append("fetch") }
+    func sendNow() { events.append("send") }
 }

@@ -64,7 +64,7 @@ Plum was first named Pip. The first time Plum runs on a Mac that had Pip, it cop
 
 ### iCloud Sync
 
-Plum always keeps its notes on the device (`~/Library/Application Support/Plum/notes.json` on a Mac). A copy of Plum that is signed for iCloud also syncs the 7 notes through the private database of the signed-in iCloud account, as the records `plum-note-0` to `plum-note-6` in the zone `PlumNotesZone` of the container `iCloud.com.grabplum.app`. When two devices changed the same note, the later edit wins. **Settings → Sync & Data** shows whether sync is on, when iCloud last answered, or what went wrong.
+Plum always keeps its notes on the device (`~/Library/Application Support/Plum/notes.json` on a Mac). A copy of Plum that is signed for iCloud also syncs the 7 notes through the private database of the signed-in iCloud account, as the records `plum-note-0` to `plum-note-6` in the zone `PlumNotesZone` of the container `iCloud.com.grabplum.app`. When two devices changed the same note, the later edit wins. Plum does not wait for iCloud's own schedule: it uploads a note about a second after you stop typing and again as the notes leave the screen, and while the notes are on screen it asks iCloud for changes every 10 seconds. **Settings → Sync & Data** shows whether sync is on, when iCloud last answered, or what went wrong.
 
 - **Mac releases** sync when the build workflow has the `DEVELOPER_ID_PROFILE_BASE64` secret. It embeds that profile in `Plum.app` and signs with `PlumApp/Resources/Plum.entitlements`, after `Tools/icloud-entitlements.sh` has checked that the profile allows them.
 - **The iPhone app** (the `PlumiOS` target) is signed with `PlumiOS/Resources/Plum.entitlements`.

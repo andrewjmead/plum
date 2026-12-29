@@ -38,8 +38,14 @@ public enum SyncStatus: Equatable, Sendable {
 
 public protocol NoteSyncService: AnyObject, Sendable {
     func start() async
+    /// Marks a note as changed on this device, to be uploaded with the next send.
     func noteDidChange(index: Int) async
+    /// Fetches and sends now, and shows it as a sync in progress: the Sync Now button.
     func syncNow() async
+    /// Asks now for what changed on other devices, without showing a sync in progress.
+    func fetchNow() async
+    /// Uploads now the notes that changed on this device, without showing a sync in progress.
+    func sendNow() async
 }
 
 /// Safely verifies whether the running process is code-signed with CloudKit entitlements.
@@ -116,6 +122,11 @@ public actor CloudKitNoteSyncEngine: NoteSyncService, CKSyncEngineDelegate {
     private var lastSynced: Date?
     /// What went wrong the last time iCloud was asked, until it next answers.
     private var lastFailure: String?
+    /// The latest fetch or send the app asked for. Each waits for the one before it, as the
+    /// engine does not say what it does with a second request made during the first.
+    private var lastRequest: Task<Void, Never>?
+    /// How many requests are running that should not show as a sync in progress.
+    private var quietRequests = 0
 
     private let jsonEncoder: JSONEncoder = {
         let enc = JSONEncoder()
@@ -186,14 +197,52 @@ public actor CloudKitNoteSyncEngine: NoteSyncService, CKSyncEngineDelegate {
     }
 
     public func syncNow() async {
+        await request(fetch: true, send: true, showsProgress: true)
+    }
+
+    public func fetchNow() async {
+        await request(fetch: true, send: false, showsProgress: false)
+    }
+
+    public func sendNow() async {
+        await request(fetch: false, send: true, showsProgress: false)
+    }
+
+    /// Fetches, sends, or both, once every request made before this one has finished.
+    ///
+    /// The engine syncs by itself too, but in its own time: a send can wait many seconds after
+    /// an edit, and a fetch waits for a push that may be late or never arrive. Asking is what
+    /// makes a change show up on the other device while someone is looking at it.
+    private func request(fetch: Bool, send: Bool, showsProgress: Bool) async {
+        let previous = lastRequest
+        let task = Task { [weak self] in
+            await previous?.value
+            await self?.perform(fetch: fetch, send: send, showsProgress: showsProgress)
+        }
+        lastRequest = task
+        await task.value
+    }
+
+    private func perform(fetch: Bool, send: Bool, showsProgress: Bool) async {
         guard let engine = syncEngine, isAccountAvailable else { return }
-        await onStatusChange(.syncing)
+        if showsProgress {
+            await onStatusChange(.syncing)
+        } else {
+            quietRequests += 1
+        }
         do {
-            try await engine.fetchChanges()
-            try await engine.sendChanges()
+            if fetch {
+                try await engine.fetchChanges()
+            }
+            if send {
+                try await engine.sendChanges()
+            }
             iCloudAnswered()
         } catch {
             lastFailure = error.localizedDescription
+        }
+        if !showsProgress {
+            quietRequests -= 1
         }
         await reportSettledStatus()
     }
@@ -339,7 +388,7 @@ public actor CloudKitNoteSyncEngine: NoteSyncService, CKSyncEngineDelegate {
             }
 
         case .willFetchChanges, .willSendChanges:
-            if isAccountAvailable {
+            if isAccountAvailable, quietRequests == 0 {
                 await onStatusChange(.syncing)
             }
 

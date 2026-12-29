@@ -626,6 +626,25 @@ public final class PlumWindowController: NSWindowController, NSWindowDelegate, P
             }
             .store(in: &cancellables)
 
+        // The notes are on screen while any part of the window can be seen: it is not hidden or
+        // covered, and the display is awake. While they are, iCloud is asked for changes; as
+        // they go, what was typed is uploaded.
+        if let window {
+            NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification, object: window)
+                .map { [weak window] _ in window?.occlusionState.contains(.visible) ?? false }
+                .removeDuplicates()
+                .sink { [weak self] isOnScreen in
+                    guard let self else { return }
+                    if isOnScreen {
+                        self.repository.notesDidAppear()
+                    } else {
+                        self.commitUncommittedEdits()
+                        Task { await self.repository.notesDidDisappear() }
+                    }
+                }
+                .store(in: &cancellables)
+        }
+
         preferences.$appearanceMode
             .removeDuplicates()
             .sink { [weak self] mode in

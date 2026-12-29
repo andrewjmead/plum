@@ -203,16 +203,22 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
 
         NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
             .sink { [weak self] _ in
-                self?.saveUnsavedNotes()
-                self?.repository.flushPendingSavesSynchronously()
+                guard let self else { return }
+                self.saveUnsavedNotes()
+                self.repository.flushPendingSavesSynchronously()
+                self.uploadBeforeSleeping()
             }
             .store(in: &cancellables)
 
         // A push for a change made on another device may not have reached a phone that was
-        // asleep, so coming back to the app asks iCloud what is new.
-        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
-            .sink { [weak self] _ in self?.repository.triggerSyncNow() }
+        // asleep, so iCloud is asked what is new on coming back to the app, and again every
+        // few seconds while it is open.
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in self?.repository.notesDidAppear() }
             .store(in: &cancellables)
+        if UIApplication.shared.applicationState == .active {
+            repository.notesDidAppear()
+        }
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
             self.applyTheme(animated: false)
@@ -377,6 +383,24 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
             UIView.animate(withDuration: 0.25) {
                 self.view.layoutIfNeeded()
             }
+        }
+    }
+
+    /// Uploads what was typed as the app leaves the screen. iOS puts the app to sleep within
+    /// seconds of that, so the upload asks for the time to finish; left for later, it would
+    /// wait until the app is next opened.
+    private func uploadBeforeSleeping() {
+        let application = UIApplication.shared
+        var background = UIBackgroundTaskIdentifier.invalid
+        let finish = {
+            guard background != .invalid else { return }
+            application.endBackgroundTask(background)
+            background = .invalid
+        }
+        background = application.beginBackgroundTask(withName: "Upload notes", expirationHandler: finish)
+        Task {
+            await repository.notesDidDisappear()
+            finish()
         }
     }
 
