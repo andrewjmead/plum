@@ -22,45 +22,29 @@ let tile = CGMutablePath()
 if isForIOS {
     tile.addRect(CGRect(x: 0, y: 0, width: 424, height: 424))
 } else {
-    tile.move(to: CGPoint(x: 142, y: 0))
+    // Inset the path by half the width of the translucent edge.
+    tile.move(to: CGPoint(x: 142, y: 1.5))
     var turn = CGAffineTransform.identity
     for _ in 0..<4 {
-        tile.addLine(to: CGPoint(x: 282, y: 0), transform: turn)
-        tile.addCurve(to: CGPoint(x: 387, y: 22), control1: CGPoint(x: 332, y: 0), control2: CGPoint(x: 360, y: 1.5), transform: turn)
-        tile.addQuadCurve(to: CGPoint(x: 409.3, y: 48.3), control: CGPoint(x: 400, y: 32), transform: turn)
-        tile.addCurve(to: CGPoint(x: 424, y: 142), control1: CGPoint(x: 423.5, y: 74), control2: CGPoint(x: 424, y: 103), transform: turn)
+        tile.addLine(to: CGPoint(x: 282, y: 1.5), transform: turn)
+        tile.addCurve(to: CGPoint(x: 386, y: 23), control1: CGPoint(x: 332, y: 1.5), control2: CGPoint(x: 359, y: 3), transform: turn)
+        tile.addQuadCurve(to: CGPoint(x: 408, y: 49), control: CGPoint(x: 399, y: 33), transform: turn)
+        tile.addCurve(to: CGPoint(x: 422.5, y: 142), control1: CGPoint(x: 422, y: 74), control2: CGPoint(x: 422.5, y: 103), transform: turn)
         turn = turn.translatedBy(x: 424, y: 0).rotated(by: .pi / 2)
     }
     tile.closeSubpath()
 }
 
-// One outline for all three panes, including the cutout inside the bowl.
-let letter = CGMutablePath()
-letter.move(to: CGPoint(x: 107, y: 94))
-letter.addQuadCurve(to: CGPoint(x: 139, y: 62), control: CGPoint(x: 107, y: 62))
-letter.addLine(to: CGPoint(x: 217, y: 62))
-letter.addCurve(to: CGPoint(x: 322, y: 160), control1: CGPoint(x: 281, y: 62), control2: CGPoint(x: 322, y: 101))
-letter.addCurve(to: CGPoint(x: 217, y: 259), control1: CGPoint(x: 322, y: 219), control2: CGPoint(x: 281, y: 259))
-letter.addLine(to: CGPoint(x: 169, y: 259))
-letter.addArc(center: CGPoint(x: 138, y: 318), radius: 31, startAngle: 0, endAngle: .pi, clockwise: false)
-letter.closeSubpath()
-letter.move(to: CGPoint(x: 169, y: 116))
-letter.addLine(to: CGPoint(x: 169, y: 205))
-letter.addLine(to: CGPoint(x: 215, y: 205))
-letter.addCurve(to: CGPoint(x: 261, y: 160), control1: CGPoint(x: 244, y: 205), control2: CGPoint(x: 261, y: 188))
-letter.addCurve(to: CGPoint(x: 215, y: 116), control1: CGPoint(x: 261, y: 133), control2: CGPoint(x: 244, y: 116))
-letter.closeSubpath()
-
 extension CGContext {
     // Draw in unit coordinates so the gradient follows the proportions of its path.
-    func shade(_ path: CGPath, from: CGFloat = 0, to: CGFloat, stops: [(CGFloat, CGColor)], rim: Bool = false) {
+    func shade(_ path: CGPath, from: CGFloat = 0, to: CGFloat, stops: [(CGFloat, CGColor)], stroke: CGFloat = 0) {
         saveGState()
         addPath(path)
-        if rim {
-            setLineWidth(1.6)
+        if stroke > 0 {
+            setLineWidth(stroke)
             replacePathWithStrokedPath()
         }
-        clip(using: .evenOdd)
+        clip()
         let bounds = path.boundingBoxOfPath
         translateBy(x: bounds.minX, y: bounds.minY)
         scaleBy(x: bounds.width, y: bounds.height)
@@ -89,38 +73,45 @@ func renderIcon(pixels: Int) -> CGImage {
     context.scaleBy(x: scale, y: -scale)
     if !isForIOS {
         context.translateBy(x: 44, y: 44)
-        for (y, tint) in [(12, color(0x3C092B, 0.15)), (2, color(0x330623, 0.15))] {
-            context.saveGState()
-            context.shadow(y: CGFloat(y), blur: CGFloat(y * 2), tint: tint)
-            context.setFillColor(color(0x873573))
-            context.addPath(tile)
-            context.fillPath()
-            context.restoreGState()
-        }
+        context.shadow(y: 12, blur: 26, tint: color(0x3C092B, 0.16))
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        context.shadow(y: 2, blur: 4, tint: color(0x330623, 0.15))
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
     }
-    context.shade(tile, from: 0.32, to: 0.68, stops: [(0, color(0xA44786)), (1, color(0x702662))])
+    context.shade(tile, from: 0.3, to: 0.7, stops: [(0, color(0x813469)), (1, color(0x350F40))])
+    if !isForIOS {
+        context.shade(tile, to: 0, stops: [
+            (0, color(0xFFD0F7, 0.47)), (0.48, color(0xFFBADA, 0.05)), (1, color(0x210821, 0.63))
+        ], stroke: 3)
+        context.endTransparencyLayer()
+        context.endTransparencyLayer()
+    }
 
-    // Cast a single shadow from the assembled monogram, not between panes.
-    context.translateBy(x: 22.65, y: 21.65)
-    context.scaleBy(x: 0.9, y: 0.9)
-    context.shadow(y: 10, blur: 18, tint: color(0x230721, 0.5))
+    let bounds = CGRect(x: 118, y: 122, width: 188, height: 180)
+    let disc = CGPath(ellipseIn: bounds, transform: nil)
+    context.shadow(y: 5, blur: 10, tint: color(0x200823, 0.28))
     context.beginTransparencyLayer(auxiliaryInfo: nil)
-    let rim: [(CGFloat, CGColor)] = [(0, color(0xFFFFFF, 0.9)), (0.52, color(0xFFFFFF, 0.1)), (1, color(0xFFF2FF, 0.65))]
-    context.translateBy(x: 24, y: 22)
-    context.shade(letter, to: 0.45, stops: [
-        (0, color(0x7A2990, 0.87)), (0.54, color(0xA56BF8, 0.87)), (0.85, color(0x7639BB, 0.87)), (1, color(0xCC9DFF, 0.87))
+    context.setFillColor(color(0xE96BB2))
+    context.fillEllipse(in: bounds)
+    // A soft inner highlight bevels the upper left edge.
+    context.saveGState()
+    context.addPath(disc)
+    context.clip()
+    context.setShadow(offset: CGSize(width: context.ctm.a, height: 2 * context.ctm.d),
+                      blur: 4.4 * scale, color: color(0xFFFFFF, 0.36))
+    context.addRect(bounds.insetBy(dx: -16, dy: -16))
+    context.addPath(disc)
+    context.fillPath(using: .evenOdd)
+    context.restoreGState()
+    context.shade(disc, from: 0.28, to: 0.72, stops: [
+        (0, color(0xFFFFFF, 0.88)), (0.27, color(0xFFFFFF, 0.32)), (0.55, color(0xFFFFFF, 0.07)),
+        (0.85, color(0xFFE4EC, 0.36)), (1, color(0xFFFFFF, 0.7))
+    ], stroke: 1.6)
+    let reflection = CGPath(ellipseIn: bounds.insetBy(dx: 1, dy: 1), transform: nil)
+    context.shade(reflection, from: 0.32, to: 0.68, stops: [
+        (0, color(0xFFFFFF, 0.27)), (0.42, color(0xFFFFFF, 0.09)), (0.52, color(0xFFFFFF, 0)),
+        (0.91, color(0xFFCADE, 0.04)), (1, color(0xFFE8CC, 0.28))
     ])
-    context.shade(letter, to: 0.3, stops: rim, rim: true)
-    context.translateBy(x: -12, y: -11)
-    context.shade(letter, to: 0.8, stops: [
-        (0, color(0xFFA9DE, 0.88)), (0.45, color(0xFF7BC8, 0.88)), (0.8, color(0xBC50AB, 0.88)), (1, color(0xFFB8EF, 0.88))
-    ])
-    context.shade(letter, to: 0.3, stops: rim, rim: true)
-    context.translateBy(x: -12, y: -11)
-    context.shade(letter, from: 0.2, to: 0.7, stops: [
-        (0, color(0xFFFDFA)), (0.4, color(0xFFF5FD, 0.96)), (1, color(0xF4CEF9, 0.83))
-    ])
-    context.shade(letter, to: 0.3, stops: rim, rim: true)
     context.endTransparencyLayer()
     return context.makeImage()!
 }
