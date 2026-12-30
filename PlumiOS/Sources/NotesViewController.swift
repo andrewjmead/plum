@@ -70,7 +70,14 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
             guard let self else { return }
             switch action {
             case .style(let flag): self.activeEditor.toggleStyleFlag(flag)
+            case .toggleList(let kind): self.activeEditor.toggleList(kind)
+            case .pickList(let kind):
+                // The button makes this kind from now on.
+                self.preferences.listKind = kind
+                self.activeEditor.setList(kind)
             case .link: self.activeEditor.promptForLink(presenter: self)
+            case .undo: self.activeEditor.undoManager?.undo()
+            case .redo: self.activeEditor.undoManager?.redo()
             case .hideKeyboard: self.activeEditor.resignFirstResponder()
             }
         }
@@ -195,6 +202,17 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
             .sink { [weak self] index in self?.reloadEditor(at: index) }
             .store(in: &cancellables)
 
+        // What there is to undo or redo changes as a step is recorded, undone or redone, and
+        // when a note that arrives from outside clears its editor's steps.
+        let center = NotificationCenter.default
+        center.publisher(for: .NSUndoManagerDidCloseUndoGroup)
+            .merge(with: center.publisher(for: .NSUndoManagerDidUndoChange), center.publisher(for: .NSUndoManagerDidRedoChange))
+            .map { _ in () }
+            .merge(with: repository.externalNoteUpdateSubject.map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.showFormatBarState() }
+            .store(in: &cancellables)
+
         // A setting publishes just before it changes, so read them all on the next turn.
         preferences.objectWillChange
             .receive(on: DispatchQueue.main)
@@ -238,6 +256,7 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
             editor.spellCheckingType = preferences.checkSpelling ? .default : .no
         }
         swipes.forEach { $0.isEnabled = preferences.swipeBetweenNotes }
+        formatBar.listKind = preferences.listKind
         applyTheme(animated: false)
     }
 
@@ -274,7 +293,15 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
         barModel.isDark = isDark
         barModel.activeIndex = activeIndex
         formatBar.tintColor = colors.accentText.platformColor
-        formatBar.show(activeEditor.typingStyles)
+        showFormatBarState()
+    }
+
+    /// Lights the format bar's buttons for where the caret is in the note that is showing,
+    /// and dims Undo and Redo when that note has nothing for them to do.
+    private func showFormatBarState() {
+        formatBar.show(activeEditor.typingStyles, list: activeEditor.selectedListKind)
+        let undoManager = activeEditor.undoManager
+        formatBar.showUndo(canUndo: undoManager?.canUndo ?? false, canRedo: undoManager?.canRedo ?? false)
     }
 
     // MARK: - Switching Notes
@@ -367,7 +394,7 @@ final class NotesViewController: UIViewController, NoteTextViewDelegate, UIGestu
 
     func noteTextViewDidChangeTypingStyles(_ textView: NoteTextView) {
         if textView === activeEditor {
-            formatBar.show(textView.typingStyles)
+            showFormatBarState()
         }
     }
 

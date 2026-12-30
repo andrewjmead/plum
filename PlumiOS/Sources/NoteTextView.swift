@@ -12,6 +12,16 @@ protocol NoteTextViewDelegate: AnyObject {
     func noteTextViewDidChangeEditing(_ textView: NoteTextView)
 }
 
+/// The two kinds of list the format bar makes. A list is plain text: each item's line starts
+/// with a marker, which `ListItemPrefix` reads.
+enum ListKind: String, CaseIterable {
+    case numbered
+    case bulleted
+
+    var name: String { self == .numbered ? "Numbered List" : "Bulleted List" }
+    var symbolName: String { self == .numbered ? "list.number" : "list.bullet" }
+}
+
 /// One note's editor. The iPhone counterpart of the Mac app's `PlumTextView`: it keeps the same
 /// styles on the same text, through `RichTextBridge`, so a note reads the same on both.
 final class NoteTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate {
@@ -355,6 +365,132 @@ final class NoteTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate 
             styles.remove(.heading)
         }
         pickTyping(styles, link: typing.link)
+        noteDelegate?.noteTextViewDidChangeTypingStyles(self)
+    }
+
+    // MARK: - Lists
+
+    private typealias ListLine = (start: Int, indent: String, item: ListItemPrefix?)
+
+    /// The lines of the selection that a list is made of or taken off: each one with text,
+    /// or the caret's own line when it has none yet.
+    private var selectedListLines: [ListLine] {
+        let text = textStorage.string as NSString
+        let touched = text.lineRange(for: selectedRange)
+        var lines: [ListLine] = []
+        var blank: ListLine?
+        var start = touched.location
+        repeat {
+            let lineRange = text.lineRange(for: NSRange(location: start, length: 0))
+            let line = text.substring(with: lineRange).trimmingCharacters(in: .newlines)
+            let indent = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
+            let item = ListItemPrefix(line: line)
+            if item != nil || indent.count < line.count {
+                lines.append((lineRange.location, indent, item))
+            } else if blank == nil {
+                blank = (lineRange.location, indent, nil)
+            }
+            start = NSMaxRange(lineRange)
+        } while start < NSMaxRange(touched)
+
+        if lines.isEmpty, let blank {
+            lines.append(blank)
+        }
+        return lines
+    }
+
+    /// The kind of list every selected line is an item of, for the format bar. Nil when one
+    /// of them is not an item, or they are of both kinds.
+    var selectedListKind: ListKind? {
+        var shared: ListKind?
+        for line in selectedListLines {
+            guard let marker = line.item?.marker else { return nil }
+            let kind: ListKind = marker == .bullet ? .bulleted : .numbered
+            guard shared == nil || shared == kind else { return nil }
+            shared = kind
+        }
+        return shared
+    }
+
+    /// Makes the selected lines items of a `kind` list, or takes their markers off when they
+    /// already are.
+    func toggleList(_ kind: ListKind) {
+        setList(selectedListKind == kind ? nil : kind)
+    }
+
+    /// Makes the selected lines items of a `kind` list, or with nil takes their markers off.
+    /// Numbers run on from a numbered item on the line above.
+    func setList(_ kind: ListKind?) {
+        let lines = selectedListLines
+        let text = textStorage.string as NSString
+        let selection = selectedRange
+        let typing = typingStylesAndLink
+
+        var number = 1
+        if kind == .numbered, let first = lines.first, first.start > 0 {
+            let above = text.lineRange(for: NSRange(location: first.start - 1, length: 0))
+            if let item = ListItemPrefix(line: text.substring(with: above)),
+               item.indent == first.indent, case .number(let last) = item.marker {
+                number = last + 1
+            }
+        }
+
+        // Each line's indent and marker, and what goes in their place.
+        var edits: [(range: NSRange, prefix: String, isHeading: Bool)] = []
+        for line in lines {
+            let old = line.item?.text ?? line.indent
+            let new: String
+            switch kind {
+            case .numbered:
+                new = ListItemPrefix(indent: line.indent, marker: .number(number)).text
+                number += 1
+            case .bulleted:
+                new = ListItemPrefix(indent: line.indent, marker: .bullet).text
+            case nil:
+                new = line.indent
+            }
+            guard new != old else { continue }
+
+            // A marker on a heading's line is part of the heading. On a line with no text
+            // yet, that is for the text about to be typed to say.
+            let range = NSRange(location: line.start, length: old.utf16.count)
+            var styles = typing.styles
+            let textStart = NSMaxRange(range)
+            if textStart < text.length, !CharacterSet.newlines.contains(UnicodeScalar(text.character(at: textStart)) ?? " ") {
+                styles = RichTextBridge.extractStyles(from: textStorage.attributes(at: textStart, effectiveRange: nil))
+            }
+            edits.append((range, new, styles.contains(.heading)))
+        }
+        guard !edits.isEmpty else { return }
+
+        // Where a place in the text is once the edits are made. A place in a marker that is
+        // replaced comes out just after the new one.
+        func moved(_ position: Int) -> Int {
+            var shift = 0
+            for edit in edits {
+                let newLength = edit.prefix.utf16.count
+                if position >= NSMaxRange(edit.range) {
+                    shift += newLength - edit.range.length
+                } else if position >= edit.range.location {
+                    return edit.range.location + shift + newLength
+                } else {
+                    break
+                }
+            }
+            return position + shift
+        }
+        let start = moved(selection.location)
+        let end = moved(NSMaxRange(selection))
+
+        // Last line first, so the ranges above an edit still point at their lines.
+        for edit in edits.reversed() {
+            replaceCharacters(in: edit.range, with: edit.prefix, attributes: attributes(for: edit.isHeading ? .heading : []))
+        }
+        selectedRange = NSRange(location: start, length: end - start)
+        if selection.length == 0 {
+            // The text typed next keeps the styles it was going to have.
+            pickTyping(typing.styles, link: typing.link)
+        }
         noteDelegate?.noteTextViewDidChangeTypingStyles(self)
     }
 

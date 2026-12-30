@@ -22,6 +22,7 @@ final class PhonePreferences: ObservableObject {
         static let smartLists = true
         static let swipeBetweenNotes = true
         static let checkSpelling = true
+        static let listKind = ListKind.numbered
     }
 
     private enum Keys {
@@ -39,6 +40,7 @@ final class PhonePreferences: ObservableObject {
         static let smartLists = "plum.smartLists"
         static let swipeBetweenNotes = "plum.swipeBetweenNotes"
         static let checkSpelling = "plum.checkSpelling"
+        static let listKind = "plum.listKind"
     }
 
     private let defaults: UserDefaults
@@ -57,6 +59,8 @@ final class PhonePreferences: ObservableObject {
     @Published var smartLists: Bool { didSet { defaults.set(smartLists, forKey: Keys.smartLists) } }
     @Published var swipeBetweenNotes: Bool { didSet { defaults.set(swipeBetweenNotes, forKey: Keys.swipeBetweenNotes) } }
     @Published var checkSpelling: Bool { didSet { defaults.set(checkSpelling, forKey: Keys.checkSpelling) } }
+    /// The kind of list the format bar's list button makes, which is the kind last picked there.
+    @Published var listKind: ListKind { didSet { defaults.set(listKind.rawValue, forKey: Keys.listKind) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -78,6 +82,7 @@ final class PhonePreferences: ObservableObject {
         smartLists = flag(Keys.smartLists) ?? Default.smartLists
         swipeBetweenNotes = flag(Keys.swipeBetweenNotes) ?? Default.swipeBetweenNotes
         checkSpelling = flag(Keys.checkSpelling) ?? Default.checkSpelling
+        listKind = defaults.string(forKey: Keys.listKind).flatMap(ListKind.init(rawValue:)) ?? Default.listKind
     }
 
     var typography: EditorTypography {
@@ -109,5 +114,6 @@ final class PhonePreferences: ObservableObject {
         smartLists = Default.smartLists
         swipeBetweenNotes = Default.swipeBetweenNotes
         checkSpelling = Default.checkSpelling
+        listKind = Default.listKind
     }
 }
