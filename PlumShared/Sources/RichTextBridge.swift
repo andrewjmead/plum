@@ -82,6 +82,36 @@ public enum RichTextBridge {
         return style
     }
 
+    /// The top and bottom of the text itself on the line at `point`, in the text container's
+    /// coordinates: the line without the space its paragraph style puts above, below, and
+    /// between lines. A caret is drawn this tall, so that it does not reach into that space.
+    /// Nil where there is no line of text, as below the last one.
+    public static func textSpan(ofLineAt point: CGPoint, in textContainer: NSTextContainer) -> ClosedRange<CGFloat>? {
+        guard let layoutManager = textContainer.layoutManager,
+              let textStorage = layoutManager.textStorage,
+              layoutManager.numberOfGlyphs > 0
+        else { return nil }
+
+        var line = NSRange()
+        let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
+        let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line)
+        guard fragment.minY <= point.y, point.y < fragment.maxY else { return nil }
+
+        // The tallest font on the line sets how far the text reaches from its baseline.
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        let characters = layoutManager.characterRange(forGlyphRange: line, actualGlyphRange: nil)
+        textStorage.enumerateAttribute(.font, in: characters) { value, _, _ in
+            guard let font = value as? PlatformFont else { return }
+            ascent = max(ascent, font.ascender)
+            descent = min(descent, font.descender)
+        }
+        guard ascent > 0 else { return nil }
+
+        let baseline = fragment.minY + layoutManager.location(forGlyphAt: line.location).y
+        return (baseline - ascent)...(baseline - descent)
+    }
+
     /// Sets the spacing that depends on what follows a paragraph, which the style of its own
     /// text cannot tell: an item of a list keeps close to the item after it. Covers the
     /// paragraphs `range` touches and the one before them.

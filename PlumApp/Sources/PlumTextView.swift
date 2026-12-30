@@ -288,6 +288,52 @@ public final class PlumTextView: NSTextView, NSLayoutManagerDelegate, NSTextStor
         }
     }
 
+    // MARK: - Caret Height
+
+    /// AppKit makes the caret as tall as its line together with the line and paragraph spacing
+    /// around it, so with wide spacing it hangs far below the text. The caret is a view of
+    /// AppKit's own, which this keeps to the text each time AppKit places it. Drawing the
+    /// caret here instead would cost the system's look for it: AppKit then falls back to the
+    /// thin square caret of older versions of macOS.
+    public override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        guard let caret = subview as? NSTextInsertionIndicator else { return }
+        caret.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(caretFrameDidChange(_:)),
+            name: NSView.frameDidChangeNotification, object: caret
+        )
+        fitToText(caret)
+    }
+
+    public override func willRemoveSubview(_ subview: NSView) {
+        if subview is NSTextInsertionIndicator {
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: subview)
+        }
+        super.willRemoveSubview(subview)
+    }
+
+    @objc private func caretFrameDidChange(_ notification: Notification) {
+        guard let caret = notification.object as? NSTextInsertionIndicator else { return }
+        fitToText(caret)
+    }
+
+    private func fitToText(_ caret: NSTextInsertionIndicator) {
+        guard let textContainer else { return }
+        let origin = textContainerOrigin
+        var frame = caret.frame
+        guard let span = RichTextBridge.textSpan(
+            ofLineAt: NSPoint(x: frame.midX - origin.x, y: frame.midY - origin.y),
+            in: textContainer
+        ) else { return }
+        frame.origin.y = span.lowerBound + origin.y
+        frame.size.height = span.upperBound - span.lowerBound
+        // Setting the frame comes back here, and by then it fits.
+        if abs(frame.minY - caret.frame.minY) > 0.5 || abs(frame.height - caret.frame.height) > 0.5 {
+            caret.frame = frame
+        }
+    }
+
     private func caretLineRectInView() -> NSRect? {
         guard let layoutManager, let textContainer else { return nil }
         layoutManager.ensureLayout(for: textContainer)

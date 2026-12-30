@@ -420,6 +420,67 @@ final class NoteTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate 
         selectedRange = NSRange(location: NSMaxRange(range), length: 0)
     }
 
+    // MARK: - Caret and Selection Height
+
+    /// UIKit draws the caret as tall as its line together with the line and paragraph spacing
+    /// around it, so with wide spacing it hangs far below the text. This keeps it to the text.
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        var rect = super.caretRect(for: position)
+        guard !rect.isNull, !rect.isInfinite else { return rect }
+
+        if let span = textSpan(ofLineAt: rect.midY, x: rect.midX) {
+            rect.origin.y = span.lowerBound
+            rect.size.height = span.upperBound - span.lowerBound
+        } else if let font = typingAttributes[.font] as? UIFont {
+            // Below the last line, where the next character typed starts a new one.
+            rect.size.height = min(rect.height, font.lineHeight)
+        }
+        return rect
+    }
+
+    /// The same for a selection. UIKit gives the highlight as rectangles, and each handle as
+    /// one more with no width, as tall as its line and the spacing around it. The handles are
+    /// kept to the text of their lines, as the caret is, and the highlight starts at the top
+    /// of its first line's text and stops at the bottom of its last line's. Between its lines
+    /// the highlight stays one unbroken block.
+    override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
+        let rects = super.selectionRects(for: range)
+        let isHandle = { (rect: UITextSelectionRect) in rect.containsStart || rect.containsEnd }
+        let highlight = rects.filter { !isHandle($0) && !$0.rect.isNull && !$0.rect.isInfinite }
+        let highlightTop = highlight.map(\.rect.minY).min()
+        let highlightBottom = highlight.map(\.rect.maxY).max()
+
+        return rects.map { original in
+            let frame = original.rect
+            guard !frame.isNull, !frame.isInfinite else { return original }
+            // A little way in from each edge, to be on the line and not on the one next to it.
+            let reach = min(frame.height / 2, 6)
+            var top = frame.minY
+            var bottom = frame.maxY
+            if isHandle(original) || frame.minY == highlightTop,
+               let span = textSpan(ofLineAt: frame.minY + reach, x: frame.minX) {
+                top = max(top, span.lowerBound)
+            }
+            if isHandle(original) || frame.maxY == highlightBottom,
+               let span = textSpan(ofLineAt: frame.maxY - reach, x: frame.maxX) {
+                bottom = min(bottom, span.upperBound)
+            }
+            guard bottom > top, top != frame.minY || bottom != frame.maxY else { return original }
+            return TrimmedSelectionRect(
+                original,
+                rect: CGRect(x: frame.minX, y: top, width: frame.width, height: bottom - top)
+            )
+        }
+    }
+
+    /// `RichTextBridge.textSpan` for a point in this view's coordinates, and back in them.
+    private func textSpan(ofLineAt y: CGFloat, x: CGFloat) -> ClosedRange<CGFloat>? {
+        let inset = textContainerInset
+        let point = CGPoint(x: x - inset.left, y: y - inset.top)
+        guard let span = RichTextBridge.textSpan(ofLineAt: point, in: textContainer) else { return nil }
+        return (span.lowerBound + inset.top)...(span.upperBound + inset.top)
+    }
+
     // The edit menu's Format items and ⌘B, ⌘I, ⌘U on a hardware keyboard arrive here.
     override func toggleBoldface(_ sender: Any?) { toggleStyleFlag(.bold) }
     override func toggleItalics(_ sender: Any?) { toggleStyleFlag(.italic) }
@@ -658,4 +719,22 @@ final class NoteTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate 
             noteDelegate?.noteTextViewDidChangeContent(self)
         }
     }
+}
+
+
+/// A selection rectangle UIKit made, with another frame.
+private final class TrimmedSelectionRect: UITextSelectionRect {
+    private let original: UITextSelectionRect
+    private let frame: CGRect
+
+    init(_ original: UITextSelectionRect, rect: CGRect) {
+        self.original = original
+        self.frame = rect
+    }
+
+    override var rect: CGRect { frame }
+    override var writingDirection: NSWritingDirection { original.writingDirection }
+    override var containsStart: Bool { original.containsStart }
+    override var containsEnd: Bool { original.containsEnd }
+    override var isVertical: Bool { original.isVertical }
 }
