@@ -22,7 +22,7 @@ let tile = CGMutablePath()
 if isForIOS {
     tile.addRect(CGRect(x: 0, y: 0, width: 424, height: 424))
 } else {
-    // Inset the path by half the width of the translucent edge.
+    // Inset the path by half the width of the white stroke.
     tile.move(to: CGPoint(x: 142, y: 1.5))
     var turn = CGAffineTransform.identity
     for _ in 0..<4 {
@@ -37,7 +37,7 @@ if isForIOS {
 
 extension CGContext {
     // Draw in unit coordinates so the gradient follows the proportions of its path.
-    func shade(_ path: CGPath, from: CGFloat = 0, to: CGFloat, stops: [(CGFloat, CGColor)], stroke: CGFloat = 0) {
+    func shade(_ path: CGPath, from: CGFloat, to: CGFloat, stops: [(CGFloat, CGColor)], stroke: CGFloat = 0) {
         saveGState()
         addPath(path)
         if stroke > 0 {
@@ -73,16 +73,17 @@ func renderIcon(pixels: Int) -> CGImage {
     context.scaleBy(x: scale, y: -scale)
     if !isForIOS {
         context.translateBy(x: 44, y: 44)
-        context.shadow(y: 12, blur: 26, tint: color(0x3C092B, 0.16))
+        context.shadow(y: 8, blur: 20, tint: color(0x342638, 0.063))
         context.beginTransparencyLayer(auxiliaryInfo: nil)
-        context.shadow(y: 2, blur: 4, tint: color(0x330623, 0.15))
+        context.shadow(y: 1, blur: 4, tint: color(0x342638, 0.043))
         context.beginTransparencyLayer(auxiliaryInfo: nil)
     }
-    context.shade(tile, from: 0.3, to: 0.7, stops: [(0, color(0x813469)), (1, color(0x350F40))])
+    context.setFillColor(color(0xFFFFFF))
+    context.setStrokeColor(color(0xFFFFFF))
+    context.setLineWidth(3)
+    context.addPath(tile)
+    context.drawPath(using: isForIOS ? .fill : .fillStroke)
     if !isForIOS {
-        context.shade(tile, to: 0, stops: [
-            (0, color(0xFFD0F7, 0.47)), (0.48, color(0xFFBADA, 0.05)), (1, color(0x210821, 0.63))
-        ], stroke: 3)
         context.endTransparencyLayer()
         context.endTransparencyLayer()
     }
