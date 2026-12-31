@@ -106,9 +106,9 @@ public struct PlumLiquidGlassBottomBar: View {
     private var dockInteractiveContent: some View {
         let pillWidth: CGFloat = isDraggingPill ? metrics.scaled(38) : segmentWidth
         let pillHeight: CGFloat = isDraggingPill ? metrics.scaled(34) : segmentHeight
-        let fillOpacity: Double = model.isDark
-            ? (isDraggingPill ? 0.34 : 0.26)
-            : (isDraggingPill ? 0.28 : 0.20)
+        let fill = model.isDark
+            ? activeDotColor.opacity(isDraggingPill ? 0.34 : 0.26)
+            : NotePalette.palette(for: model.activeIndex).lightFocusHalo.swiftUIColor
         let borderOpacity: Double = model.isDark
             ? (isDraggingPill ? 0.80 : 0.65)
             : (isDraggingPill ? 0.72 : 0.52)
@@ -117,7 +117,7 @@ public struct PlumLiquidGlassBottomBar: View {
             // Single persistent selection pill sitting BEHIND the 7 dots — never inserted/removed.
             // It always rests on a dot: while scrubbing it snaps to the dot nearest the pointer,
             // quickly enough to keep up with a fast drag.
-            selectionPill(fillOpacity: fillOpacity, borderOpacity: borderOpacity)
+            selectionPill(fill: fill, borderOpacity: borderOpacity)
                 .frame(width: pillWidth, height: pillHeight)
                 .position(x: centerX(for: model.activeIndex), y: dockHeight / 2)
                 .allowsHitTesting(false)
@@ -173,7 +173,7 @@ public struct PlumLiquidGlassBottomBar: View {
     /// The handle that marks the active note: a lens of Liquid Glass in the note's color on
     /// macOS 26, a tinted capsule before that.
     @ViewBuilder
-    private func selectionPill(fillOpacity: Double, borderOpacity: Double) -> some View {
+    private func selectionPill(fill: Color, borderOpacity: Double) -> some View {
         if #available(macOS 26.0, iOS 26.0, *) {
             // Glass set inside the dock's own glass draws only its tint, so the rim light,
             // the sheen across the top, and the colored glow that make it read as a bead of
@@ -181,7 +181,7 @@ public struct PlumLiquidGlassBottomBar: View {
             let rimLight = Color.white.opacity(model.isDark ? 0.45 : 0.95)
             let sheen = Color.white.opacity(model.isDark ? 0.16 : 0.42)
             Color.clear
-                .glassEffect(.regular.tint(activeDotColor.opacity(fillOpacity)), in: .capsule)
+                .glassEffect(.regular.tint(fill), in: .capsule)
                 .overlay(
                     Capsule(style: .circular)
                         .fill(LinearGradient(colors: [sheen, .clear], startPoint: .top, endPoint: .center))
@@ -205,7 +205,7 @@ public struct PlumLiquidGlassBottomBar: View {
                 )
         } else {
             Capsule(style: .circular)
-                .fill(activeDotColor.opacity(fillOpacity))
+                .fill(fill)
                 .overlay(
                     Capsule(style: .circular)
                         .strokeBorder(activeDotColor.opacity(borderOpacity), lineWidth: 1.25)

@@ -88,11 +88,12 @@ func renderIcon(pixels: Int) -> CGImage {
         context.endTransparencyLayer()
     }
 
-    let bounds = CGRect(x: 108.6, y: 113, width: 206.8, height: 198)
+    let bounds = CGRect(x: 118, y: 122, width: 188, height: 180)
     let disc = CGPath(ellipseIn: bounds, transform: nil)
     context.shadow(y: 5, blur: 10, tint: color(0x200823, 0.28))
     context.beginTransparencyLayer(auxiliaryInfo: nil)
-    context.setFillColor(color(0xE96BB2))
+    let plum = NotePalette.palette(for: 0).dotSwatch
+    context.setFillColor(CGColor(colorSpace: sRGB, components: [plum.red, plum.green, plum.blue, plum.alpha])!)
     context.fillEllipse(in: bounds)
     // A soft inner highlight bevels the upper left edge.
     context.saveGState()
@@ -111,7 +112,7 @@ func renderIcon(pixels: Int) -> CGImage {
     let reflection = CGPath(ellipseIn: bounds.insetBy(dx: 1, dy: 1), transform: nil)
     context.shade(reflection, from: 0.32, to: 0.68, stops: [
         (0, color(0xFFFFFF, 0.27)), (0.42, color(0xFFFFFF, 0.09)), (0.52, color(0xFFFFFF, 0)),
-        (0.91, color(0xFFCADE, 0.04)), (1, color(0xFFE8CC, 0.28))
+        (0.91, color(0xEFD9EE, 0.04)), (1, color(0xF5E2FA, 0.28))
     ])
     context.endTransparencyLayer()
     return context.makeImage()!

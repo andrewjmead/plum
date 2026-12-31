@@ -202,13 +202,9 @@ public enum EditorShortcutAction: String, CaseIterable, Identifiable, Codable, S
         case .inlineCode: return "Inline Code"
         case .insertLink: return "Add / Edit Link"
         case .pastePlainText: return "Paste Plain Text"
-        case .selectNote1: return "Note 1 (Amber)"
-        case .selectNote2: return "Note 2 (Coral)"
-        case .selectNote3: return "Note 3 (Tangerine)"
-        case .selectNote4: return "Note 4 (Rose)"
-        case .selectNote5: return "Note 5 (Indigo)"
-        case .selectNote6: return "Note 6 (Sky)"
-        case .selectNote7: return "Note 7 (Sage)"
+        case .selectNote1, .selectNote2, .selectNote3, .selectNote4, .selectNote5, .selectNote6, .selectNote7:
+            let index = noteSlotIndex!
+            return "Note \(index + 1) (\(NotePalette.palette(for: index).name))"
         case .firstEmptyNote: return "First Empty Note"
         case .copyNote: return "Copy Current Note"
         case .clearNote: return "Clear Current Note"

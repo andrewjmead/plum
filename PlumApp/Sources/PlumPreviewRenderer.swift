@@ -96,13 +96,14 @@ public enum PlumPreviewRenderer {
         let winRect = CGRect(x: 20, y: 20, width: windowSize.width, height: windowSize.height)
         let winPath = CGPath(roundedRect: winRect, cornerWidth: 26, cornerHeight: 26, transform: nil)
 
+        let colors = NotePalette.palette(for: prefs.selectedNoteIndex).light
         cgCtx.saveGState()
         cgCtx.setShadow(
             offset: CGSize(width: 0, height: -12),
             blur: 24,
-            color: NSColor(srgbRed: 90/255, green: 60/255, blue: 10/255, alpha: 0.28).cgColor
+            color: colors.glassShadowTint.nsColor.withAlphaComponent(0.28).cgColor
         )
-        cgCtx.setFillColor(NSColor(srgbRed: 1.0, green: 250/255, blue: 232/255, alpha: 0.78).cgColor)
+        cgCtx.setFillColor(colors.canvasBackground.nsColor.withAlphaComponent(0.78).cgColor)
         cgCtx.addPath(winPath)
         cgCtx.fillPath()
         cgCtx.restoreGState()

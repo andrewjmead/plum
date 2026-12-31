@@ -70,6 +70,7 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
     public let index: Int
     public let name: String
     public let dotSwatch: PlumColor
+    public let lightFocusHalo: PlumColor
     public let light: NoteThemeColors
     public let dark: NoteThemeColors
 
@@ -84,24 +85,57 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
         return all[clamped]
     }
 
-    /// Seven curated Liquid Glass note palettes (Amber, Coral, Tangerine, Rose, Indigo, Sky, Sage)
-    /// with luminous translucent canvas tints, crisp body ink, rich accent bold text, and harmonized glass tones.
+    /// Colors follow slot order. Notes are stored by index, not color.
     public static let all: [NotePalette] = [
-        // 1. Amber
         NotePalette(
             index: 0,
-            name: "Amber",
-            dotSwatch: PlumColor(hex: 0xEBB526),
+            name: "Plum",
+            dotSwatch: PlumColor(hex: 0x994993),
+            lightFocusHalo: PlumColor(hex: 0xF0D9ED),
+            light: NoteThemeColors(
+                headerBackground: PlumColor(hex: 0x783574),
+                headerBorder: PlumColor(hex: 0x612B5D),
+                headerForeground: PlumColor(hex: 0xFFF9FF),
+                canvasBackground: PlumColor(hex: 0xFBF2FA),
+                bodyText: PlumColor(hex: 0x2D212C),
+                accentText: PlumColor(hex: 0x853F80),
+                linkText: PlumColor(hex: 0x853F80),
+                selectionTint: PlumColor(hex: 0x994993, alpha: 0.24),
+                dotColor: PlumColor(hex: 0x994993),
+                caretColor: PlumColor(hex: 0x994993),
+                glassIconTint: PlumColor(hex: 0x70396B),
+                glassShadowTint: PlumColor(hex: 0x70226A)
+            ),
+            dark: NoteThemeColors(
+                headerBackground: PlumColor(hex: 0x50204D),
+                headerBorder: PlumColor(hex: 0x3E163B),
+                headerForeground: PlumColor(hex: 0xFAEBF9),
+                canvasBackground: PlumColor(hex: 0x1D171D),
+                bodyText: PlumColor(hex: 0xF0E8EF),
+                accentText: PlumColor(hex: 0xE794E0),
+                linkText: PlumColor(hex: 0xF4ABEE),
+                selectionTint: PlumColor(hex: 0x994993, alpha: 0.30),
+                dotColor: PlumColor(hex: 0x994993),
+                caretColor: PlumColor(hex: 0xE794E0),
+                glassIconTint: PlumColor(hex: 0xE2B8DF),
+                glassShadowTint: PlumColor(hex: 0x000000)
+            )
+        ),
+        NotePalette(
+            index: 1,
+            name: "Honey",
+            dotSwatch: PlumColor(hex: 0xDEB122),
+            lightFocusHalo: PlumColor(hex: 0xEBE1C6),
             light: NoteThemeColors(
                 headerBackground: PlumColor(hex: 0xAD7816),
                 headerBorder: PlumColor(hex: 0x946510),
                 headerForeground: PlumColor(hex: 0xFFFDF8),
-                canvasBackground: PlumColor(hex: 0xFFFAE8),
+                canvasBackground: PlumColor(hex: 0xF9F5EB),
                 bodyText: PlumColor(hex: 0x2E2A1F),
-                accentText: PlumColor(hex: 0x9A7008),
-                linkText: PlumColor(hex: 0x9A7008),
-                selectionTint: PlumColor(hex: 0xEBB526, alpha: 0.28),
-                dotColor: PlumColor(hex: 0xEBB526),
+                accentText: PlumColor(hex: 0x886108),
+                linkText: PlumColor(hex: 0x886108),
+                selectionTint: PlumColor(hex: 0xDEB122, alpha: 0.28),
+                dotColor: PlumColor(hex: 0xDEB122),
                 caretColor: PlumColor(hex: 0xE0AA12),
                 glassIconTint: PlumColor(hex: 0x6E5A22),
                 glassShadowTint: PlumColor(hex: 0x785A0A)
@@ -114,29 +148,29 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
                 bodyText: PlumColor(hex: 0xF0ECE2),
                 accentText: PlumColor(hex: 0xF2C249),
                 linkText: PlumColor(hex: 0xF5CE6B),
-                selectionTint: PlumColor(hex: 0xEBB526, alpha: 0.30),
-                dotColor: PlumColor(hex: 0xEBB526),
+                selectionTint: PlumColor(hex: 0xDEB122, alpha: 0.30),
+                dotColor: PlumColor(hex: 0xDEB122),
                 caretColor: PlumColor(hex: 0xF2C249),
                 glassIconTint: PlumColor(hex: 0xE2CFA0),
                 glassShadowTint: PlumColor(hex: 0x000000)
             )
         ),
-        // 2. Coral
         NotePalette(
-            index: 1,
+            index: 2,
             name: "Coral",
-            dotSwatch: PlumColor(hex: 0xE5574A),
+            dotSwatch: PlumColor(hex: 0xDB595D),
+            lightFocusHalo: PlumColor(hex: 0xF9D8D7),
             light: NoteThemeColors(
                 headerBackground: PlumColor(hex: 0xB34937),
                 headerBorder: PlumColor(hex: 0x993B2C),
                 headerForeground: PlumColor(hex: 0xFFFBF9),
-                canvasBackground: PlumColor(hex: 0xFFF3F1),
+                canvasBackground: PlumColor(hex: 0xFFF2F1),
                 bodyText: PlumColor(hex: 0x2D2221),
                 accentText: PlumColor(hex: 0xB53A2E),
                 linkText: PlumColor(hex: 0xB53A2E),
-                selectionTint: PlumColor(hex: 0xE5574A, alpha: 0.24),
-                dotColor: PlumColor(hex: 0xE5574A),
-                caretColor: PlumColor(hex: 0xE5574A),
+                selectionTint: PlumColor(hex: 0xDB595D, alpha: 0.24),
+                dotColor: PlumColor(hex: 0xDB595D),
+                caretColor: PlumColor(hex: 0xDB595D),
                 glassIconTint: PlumColor(hex: 0x753B36),
                 glassShadowTint: PlumColor(hex: 0x78251C)
             ),
@@ -148,28 +182,28 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
                 bodyText: PlumColor(hex: 0xF1E9E8),
                 accentText: PlumColor(hex: 0xF58478),
                 linkText: PlumColor(hex: 0xF89D93),
-                selectionTint: PlumColor(hex: 0xE5574A, alpha: 0.30),
-                dotColor: PlumColor(hex: 0xE5574A),
+                selectionTint: PlumColor(hex: 0xDB595D, alpha: 0.30),
+                dotColor: PlumColor(hex: 0xDB595D),
                 caretColor: PlumColor(hex: 0xF58478),
                 glassIconTint: PlumColor(hex: 0xE6B9B4),
                 glassShadowTint: PlumColor(hex: 0x000000)
             )
         ),
-        // 3. Tangerine
         NotePalette(
-            index: 2,
-            name: "Tangerine",
-            dotSwatch: PlumColor(hex: 0xEF8A3A),
+            index: 3,
+            name: "Orange",
+            dotSwatch: PlumColor(hex: 0xE58334),
+            lightFocusHalo: PlumColor(hex: 0xF6DCCA),
             light: NoteThemeColors(
                 headerBackground: PlumColor(hex: 0xB85F19),
                 headerBorder: PlumColor(hex: 0x9C4E12),
                 headerForeground: PlumColor(hex: 0xFFFBF6),
-                canvasBackground: PlumColor(hex: 0xFFF6EC),
+                canvasBackground: PlumColor(hex: 0xFDF3EC),
                 bodyText: PlumColor(hex: 0x2E261E),
-                accentText: PlumColor(hex: 0xB35A12),
-                linkText: PlumColor(hex: 0xB35A12),
-                selectionTint: PlumColor(hex: 0xEF8A3A, alpha: 0.26),
-                dotColor: PlumColor(hex: 0xEF8A3A),
+                accentText: PlumColor(hex: 0xA14C0E),
+                linkText: PlumColor(hex: 0xA14C0E),
+                selectionTint: PlumColor(hex: 0xE58334, alpha: 0.26),
+                dotColor: PlumColor(hex: 0xE58334),
                 caretColor: PlumColor(hex: 0xEB832E),
                 glassIconTint: PlumColor(hex: 0x754C29),
                 glassShadowTint: PlumColor(hex: 0x7A4212)
@@ -182,97 +216,63 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
                 bodyText: PlumColor(hex: 0xF0EAE4),
                 accentText: PlumColor(hex: 0xF7A763),
                 linkText: PlumColor(hex: 0xFABB82),
-                selectionTint: PlumColor(hex: 0xEF8A3A, alpha: 0.30),
-                dotColor: PlumColor(hex: 0xEF8A3A),
+                selectionTint: PlumColor(hex: 0xE58334, alpha: 0.30),
+                dotColor: PlumColor(hex: 0xE58334),
                 caretColor: PlumColor(hex: 0xF7A763),
                 glassIconTint: PlumColor(hex: 0xE6C6A8),
                 glassShadowTint: PlumColor(hex: 0x000000)
             )
         ),
-        // 4. Rose
-        NotePalette(
-            index: 3,
-            name: "Rose",
-            dotSwatch: PlumColor(hex: 0xD76AA4),
-            light: NoteThemeColors(
-                headerBackground: PlumColor(hex: 0x993C6E),
-                headerBorder: PlumColor(hex: 0x802E5A),
-                headerForeground: PlumColor(hex: 0xFFF9FC),
-                canvasBackground: PlumColor(hex: 0xFEF3F8),
-                bodyText: PlumColor(hex: 0x2D2127),
-                accentText: PlumColor(hex: 0xA33672),
-                linkText: PlumColor(hex: 0xA33672),
-                selectionTint: PlumColor(hex: 0xD76AA4, alpha: 0.24),
-                dotColor: PlumColor(hex: 0xD76AA4),
-                caretColor: PlumColor(hex: 0xD76AA4),
-                glassIconTint: PlumColor(hex: 0x703957),
-                glassShadowTint: PlumColor(hex: 0x70224C)
-            ),
-            dark: NoteThemeColors(
-                headerBackground: PlumColor(hex: 0x54203C),
-                headerBorder: PlumColor(hex: 0x3E162B),
-                headerForeground: PlumColor(hex: 0xFAEBF3),
-                canvasBackground: PlumColor(hex: 0x1D171B),
-                bodyText: PlumColor(hex: 0xF0E8ED),
-                accentText: PlumColor(hex: 0xED8EC0),
-                linkText: PlumColor(hex: 0xF4A6CF),
-                selectionTint: PlumColor(hex: 0xD76AA4, alpha: 0.30),
-                dotColor: PlumColor(hex: 0xD76AA4),
-                caretColor: PlumColor(hex: 0xED8EC0),
-                glassIconTint: PlumColor(hex: 0xE2B8CF),
-                glassShadowTint: PlumColor(hex: 0x000000)
-            )
-        ),
-        // 5. Indigo
         NotePalette(
             index: 4,
-            name: "Indigo",
-            dotSwatch: PlumColor(hex: 0x8B72D4),
+            name: "Blue",
+            dotSwatch: PlumColor(hex: 0x266EC3),
+            lightFocusHalo: PlumColor(hex: 0xD1E3FA),
             light: NoteThemeColors(
-                headerBackground: PlumColor(hex: 0x59459E),
-                headerBorder: PlumColor(hex: 0x473682),
-                headerForeground: PlumColor(hex: 0xFAF9FF),
-                canvasBackground: PlumColor(hex: 0xF6F3FE),
-                bodyText: PlumColor(hex: 0x24212F),
-                accentText: PlumColor(hex: 0x5E47AD),
-                linkText: PlumColor(hex: 0x5E47AD),
-                selectionTint: PlumColor(hex: 0x8B72D4, alpha: 0.24),
-                dotColor: PlumColor(hex: 0x8B72D4),
-                caretColor: PlumColor(hex: 0x8B72D4),
-                glassIconTint: PlumColor(hex: 0x4D4175),
-                glassShadowTint: PlumColor(hex: 0x3C2C73)
+                headerBackground: PlumColor(hex: 0x205DA4),
+                headerBorder: PlumColor(hex: 0x194A82),
+                headerForeground: PlumColor(hex: 0xF9FBFF),
+                canvasBackground: PlumColor(hex: 0xEFF6FF),
+                bodyText: PlumColor(hex: 0x202732),
+                accentText: PlumColor(hex: 0x205DA4),
+                linkText: PlumColor(hex: 0x205DA4),
+                selectionTint: PlumColor(hex: 0x266EC3, alpha: 0.24),
+                dotColor: PlumColor(hex: 0x266EC3),
+                caretColor: PlumColor(hex: 0x266EC3),
+                glassIconTint: PlumColor(hex: 0x304E75),
+                glassShadowTint: PlumColor(hex: 0x1D4073)
             ),
             dark: NoteThemeColors(
-                headerBackground: PlumColor(hex: 0x33275C),
-                headerBorder: PlumColor(hex: 0x251C45),
-                headerForeground: PlumColor(hex: 0xEEEAFA),
-                canvasBackground: PlumColor(hex: 0x18171F),
-                bodyText: PlumColor(hex: 0xEBE9F2),
-                accentText: PlumColor(hex: 0xB19BF0),
-                linkText: PlumColor(hex: 0xC4B2F5),
-                selectionTint: PlumColor(hex: 0x8B72D4, alpha: 0.32),
-                dotColor: PlumColor(hex: 0x8B72D4),
-                caretColor: PlumColor(hex: 0xB19BF0),
-                glassIconTint: PlumColor(hex: 0xC7BBE8),
+                headerBackground: PlumColor(hex: 0x173B66),
+                headerBorder: PlumColor(hex: 0x102B49),
+                headerForeground: PlumColor(hex: 0xEAF2FA),
+                canvasBackground: PlumColor(hex: 0x141923),
+                bodyText: PlumColor(hex: 0xE9EDF5),
+                accentText: PlumColor(hex: 0x88B9FF),
+                linkText: PlumColor(hex: 0xA4CBFF),
+                selectionTint: PlumColor(hex: 0x266EC3, alpha: 0.32),
+                dotColor: PlumColor(hex: 0x266EC3),
+                caretColor: PlumColor(hex: 0x88B9FF),
+                glassIconTint: PlumColor(hex: 0xB2CBE8),
                 glassShadowTint: PlumColor(hex: 0x000000)
             )
         ),
-        // 6. Sky
         NotePalette(
             index: 5,
             name: "Sky",
-            dotSwatch: PlumColor(hex: 0x4B98DE),
+            dotSwatch: PlumColor(hex: 0x3DB7F4),
+            lightFocusHalo: PlumColor(hex: 0xCBE6F7),
             light: NoteThemeColors(
                 headerBackground: PlumColor(hex: 0x266BA6),
                 headerBorder: PlumColor(hex: 0x1D5687),
                 headerForeground: PlumColor(hex: 0xF7FBFF),
-                canvasBackground: PlumColor(hex: 0xF1F7FE),
+                canvasBackground: PlumColor(hex: 0xEDF7FD),
                 bodyText: PlumColor(hex: 0x1F2730),
-                accentText: PlumColor(hex: 0x2268A6),
-                linkText: PlumColor(hex: 0x2268A6),
-                selectionTint: PlumColor(hex: 0x4B98DE, alpha: 0.24),
-                dotColor: PlumColor(hex: 0x4B98DE),
-                caretColor: PlumColor(hex: 0x4B98DE),
+                accentText: PlumColor(hex: 0x146B94),
+                linkText: PlumColor(hex: 0x146B94),
+                selectionTint: PlumColor(hex: 0x3DB7F4, alpha: 0.24),
+                dotColor: PlumColor(hex: 0x3DB7F4),
+                caretColor: PlumColor(hex: 0x3DB7F4),
                 glassIconTint: PlumColor(hex: 0x325373),
                 glassShadowTint: PlumColor(hex: 0x1B466E)
             ),
@@ -280,33 +280,33 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
                 headerBackground: PlumColor(hex: 0x183E61),
                 headerBorder: PlumColor(hex: 0x102D47),
                 headerForeground: PlumColor(hex: 0xE8F3FC),
-                canvasBackground: PlumColor(hex: 0x151A20),
+                canvasBackground: PlumColor(hex: 0x141D21),
                 bodyText: PlumColor(hex: 0xE8EEF4),
-                accentText: PlumColor(hex: 0x7ABCF5),
-                linkText: PlumColor(hex: 0x95CCF8),
-                selectionTint: PlumColor(hex: 0x4B98DE, alpha: 0.30),
-                dotColor: PlumColor(hex: 0x4B98DE),
-                caretColor: PlumColor(hex: 0x7ABCF5),
+                accentText: PlumColor(hex: 0x75D1FF),
+                linkText: PlumColor(hex: 0xA0E1FF),
+                selectionTint: PlumColor(hex: 0x3DB7F4, alpha: 0.30),
+                dotColor: PlumColor(hex: 0x3DB7F4),
+                caretColor: PlumColor(hex: 0x75D1FF),
                 glassIconTint: PlumColor(hex: 0xB2CEE8),
                 glassShadowTint: PlumColor(hex: 0x000000)
             )
         ),
-        // 7. Sage
         NotePalette(
             index: 6,
-            name: "Sage",
-            dotSwatch: PlumColor(hex: 0x5AA94B),
+            name: "Leaf",
+            dotSwatch: PlumColor(hex: 0x58A547),
+            lightFocusHalo: PlumColor(hex: 0xD5E8D1),
             light: NoteThemeColors(
                 headerBackground: PlumColor(hex: 0x3D7A32),
                 headerBorder: PlumColor(hex: 0x306326),
                 headerForeground: PlumColor(hex: 0xF7FCF5),
-                canvasBackground: PlumColor(hex: 0xF3FAF0),
+                canvasBackground: PlumColor(hex: 0xF0F8EF),
                 bodyText: PlumColor(hex: 0x212B1E),
-                accentText: PlumColor(hex: 0x3B7D2E),
-                linkText: PlumColor(hex: 0x3B7D2E),
-                selectionTint: PlumColor(hex: 0x5AA94B, alpha: 0.25),
-                dotColor: PlumColor(hex: 0x5AA94B),
-                caretColor: PlumColor(hex: 0x5AA94B),
+                accentText: PlumColor(hex: 0x34732A),
+                linkText: PlumColor(hex: 0x34732A),
+                selectionTint: PlumColor(hex: 0x58A547, alpha: 0.25),
+                dotColor: PlumColor(hex: 0x58A547),
+                caretColor: PlumColor(hex: 0x58A547),
                 glassIconTint: PlumColor(hex: 0x3D6136),
                 glassShadowTint: PlumColor(hex: 0x26521E)
             ),
@@ -318,8 +318,8 @@ public struct NotePalette: Identifiable, Equatable, Sendable {
                 bodyText: PlumColor(hex: 0xE9F0E7),
                 accentText: PlumColor(hex: 0x8AD67B),
                 linkText: PlumColor(hex: 0xA3E396),
-                selectionTint: PlumColor(hex: 0x5AA94B, alpha: 0.30),
-                dotColor: PlumColor(hex: 0x5AA94B),
+                selectionTint: PlumColor(hex: 0x58A547, alpha: 0.30),
+                dotColor: PlumColor(hex: 0x58A547),
                 caretColor: PlumColor(hex: 0x8AD67B),
                 glassIconTint: PlumColor(hex: 0xB8D9B1),
                 glassShadowTint: PlumColor(hex: 0x000000)
