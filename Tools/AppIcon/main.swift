@@ -88,7 +88,7 @@ func renderIcon(pixels: Int) -> CGImage {
         context.endTransparencyLayer()
     }
 
-    let bounds = CGRect(x: 118, y: 122, width: 188, height: 180)
+    let bounds = CGRect(x: 108.6, y: 113, width: 206.8, height: 198)
     let disc = CGPath(ellipseIn: bounds, transform: nil)
     context.shadow(y: 5, blur: 10, tint: color(0x200823, 0.28))
     context.beginTransparencyLayer(auxiliaryInfo: nil)
